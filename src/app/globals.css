@@ -1,0 +1,273 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Royal Blue + Soft Gray Corporate Hospitality Theme */
+  --bg-canvas: #F3F6FA;
+  --bg-surface: #FFFFFF;
+  --bg-muted: #E9EFF7;
+  --bg-sidebar: #FFFFFF;
+  --border-warm: #DCE4F0;
+  --text-primary: #1E293B;
+  --text-muted: #64748B;
+  --brand-primary: #244B8F;
+  --brand-primary-hover: #1C3B73;
+  --brand-secondary: #5D82C5;
+  --brand-soft: #EBF1FA;
+  --brand-accent: #39A98A;
+  --brand-accent-light: #2E9276;
+  --brand-accent-soft: #E8F7F2;
+
+  /* Luxury PMS Tokens (Rooms & Map) — Light */
+  --pms-bg: #F4F6F9;
+  --pms-card: #FFFFFF;
+  --pms-card-subtle: #F8FAFC;
+  --pms-border: #E5EAF0;
+  --pms-navy: #172C46;
+  --pms-navy-hover: #223F60;
+  --pms-gold: #C5A66A;
+  --pms-text: #253449;
+  --pms-text-muted: #718096;
+  --pms-btn-gray: #F1F4F8;
+  --pms-btn-gray-hover: #E5EAF0;
+  --pms-btn-gray-text: #475569;
+
+  --st-avail-bg: #E8F5EF;
+  --st-avail-text: #23845F;
+  --st-avail-border: rgba(50, 167, 127, 0.30);
+  --st-occ-bg: #FCECEF;
+  --st-occ-text: #C43D5C;
+  --st-occ-border: rgba(217, 75, 104, 0.28);
+  --st-clean-bg: #FFF4E5;
+  --st-clean-text: #A96519;
+  --st-clean-border: rgba(232, 162, 58, 0.35);
+  --st-ready-bg: #EAF0FF;
+  --st-ready-text: #3459A6;
+  --st-ready-border: rgba(98, 133, 214, 0.35);
+  --st-ooo-bg: #EEF1F5;
+  --st-ooo-text: #64748B;
+  --st-ooo-border: rgba(148, 163, 184, 0.40);
+}
+
+.theme-night {
+  /* Soft Slate-Navy Night Mode — Gentle on the eyes for night shifts */
+  --bg-canvas: #0F172A;
+  --bg-surface: #182235;
+  --bg-muted: #202C44;
+  --bg-sidebar: #141D2E;
+  --border-warm: #2B3954;
+  --text-primary: #E2E8F0;
+  --text-muted: #94A3B8;
+  --brand-primary: #5D82C5;
+  --brand-primary-hover: #4A70B5;
+  --brand-secondary: #7B9CD6;
+  --brand-soft: #1F2D4A;
+  --brand-accent: #39A98A;
+  --brand-accent-light: #49BD9C;
+  --brand-accent-soft: #17332C;
+
+  /* Luxury PMS Tokens (Rooms & Map) — Night Mode */
+  --pms-bg: #0E1624;
+  --pms-card: #162133;
+  --pms-card-subtle: #121C2B;
+  --pms-border: #25354E;
+  --pms-navy: #2A4C78;
+  --pms-navy-hover: #355D90;
+  --pms-gold: #D2B47A;
+  --pms-text: #E6EDF6;
+  --pms-text-muted: #94A3B8;
+  --pms-btn-gray: #202E44;
+  --pms-btn-gray-hover: #2A3B56;
+  --pms-btn-gray-text: #CBD5E1;
+
+  --st-avail-bg: rgba(50, 167, 127, 0.16);
+  --st-avail-text: #5CD3A7;
+  --st-avail-border: rgba(50, 167, 127, 0.35);
+  --st-occ-bg: rgba(217, 75, 104, 0.16);
+  --st-occ-text: #F47A93;
+  --st-occ-border: rgba(217, 75, 104, 0.35);
+  --st-clean-bg: rgba(232, 162, 58, 0.16);
+  --st-clean-text: #F3B85B;
+  --st-clean-border: rgba(232, 162, 58, 0.35);
+  --st-ready-bg: rgba(98, 133, 214, 0.18);
+  --st-ready-text: #8FB0F2;
+  --st-ready-border: rgba(98, 133, 214, 0.38);
+  --st-ooo-bg: rgba(148, 163, 184, 0.14);
+  --st-ooo-text: #94A3B8;
+  --st-ooo-border: rgba(148, 163, 184, 0.30);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+  }
+
+  input,
+  select,
+  textarea {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 1. Dashboard Cards: Fade In + Slide Up (450ms) */
+@keyframes cardFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-in {
+  animation: cardFadeSlideUp 450ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 2. Modals & Drawers: Scale In + Fade In (250ms) */
+@keyframes modalScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-modal-in {
+  animation: modalScaleIn 250ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Rooms & Map: Room card initial fade + slight slide-up (380ms) */
+@keyframes roomCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-room-in {
+  animation: roomCardEnter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Floor switching smooth fade (220ms) */
+@keyframes floorFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-floor-fade {
+  animation: floorFade 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-in,
+  .animate-modal-in,
+  .animate-slide-right,
+  .animate-bar-grow,
+  .animate-fade-scale,
+  .animate-room-in,
+  .animate-floor-fade,
+  .animate-ken-burns {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* 3. Notifications & Toasts: Slide In from Right (260ms) */
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-right {
+  animation: slideInRight 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 4. Charts & Progress Bars: Smooth Bar Grow (600ms) */
+@keyframes barGrowX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-bar-grow {
+  transform-origin: left center;
+  animation: barGrowX 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 5. View / Tab Switch: Smooth Fade + Scale (200ms) */
+@keyframes fadeScale {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fade-scale {
+  animation: fadeScale 200ms ease-out both;
+}
+
+@keyframes slowKenBurns {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-ken-burns {
+  animation: slowKenBurns 28s ease-in-out infinite;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

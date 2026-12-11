@@ -1,0 +1,9 @@
+{
+  "/login/page": "app/login/page.js",
+  "/(management)/dashboard/page": "app/(management)/dashboard/page.js",
+  "/(management)/salaries/page": "app/(management)/salaries/page.js",
+  "/(management)/rooms/page": "app/(management)/rooms/page.js",
+  "/(management)/users/page": "app/(management)/users/page.js",
+  "/(management)/settings/page": "app/(management)/settings/page.js",
+  "/(management)/reviews/page": "app/(management)/reviews/page.js"
+}
