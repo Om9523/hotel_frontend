@@ -3,7 +3,10 @@ export type UserRole =
   | 'manager'
   | 'reception'
   | 'housekeeping'
-  | 'kitchen';
+  | 'kitchen'
+  | 'sales_agent'
+  | 'operations'
+  | 'accounts';
 
 export type RoomStatus =
   | 'available'
@@ -50,7 +53,7 @@ export interface Employee {
   employeeCode: string;
   name: string;
   mobile: string;
-  department: 'reception' | 'housekeeping' | 'kitchen';
+  department: 'manager' | 'reception' | 'housekeeping' | 'kitchen';
   shiftId: Shift;
   dailyRate: number;
   leaveBalance: number;
@@ -59,17 +62,56 @@ export interface Employee {
   joinedAt?: string;
 }
 
+export interface StayAdditionalCharge {
+  _id: string;
+  description: string;
+  amount: number;
+  addedAt: string;
+  addedBy?: { _id: string; name: string; employeeCode: string } | string | null;
+}
+
+export interface StayBillingSummary {
+  roomCharges: number;
+  discountAmount: number;
+  netRoomCharges: number;
+  additionalChargesTotal: number;
+  totalCharges: number;
+  directPaidAmount: number;
+  allocatedBookingAdvance: number;
+  paidAmount: number;
+  balanceDue: number;
+  overpaidAmount: number;
+  isBookingLinked: boolean;
+  bookingId?: string | null;
+  bookingNumber?: string | null;
+  bookingTotalCharges?: number | null;
+  bookingPaidAmount?: number | null;
+  bookingBalanceDue?: number | null;
+}
+
 export interface Stay {
   _id: string;
   roomId: string | Room;
+  bookingId?: string | { _id: string; bookingNumber: string; status: string } | null;
   guestName: string;
   guestPhone?: string;
+  guestAddress?: string;
+  idType?: 'aadhar' | 'pan' | 'passport' | 'driving_license' | 'voter_id' | 'other' | '';
+  idNumber?: string;
+  idDocumentUrl?: string;
+  roomRate?: number;
+  discountAmount?: number;
+  amountToPay?: number;
   guestCount: number;
+  guests?: Array<{ _id: string; guestId?: string; name: string; phone?: string; address?: string; idType?: string; idNumber?: string; idDocumentUrl?: string }>;
   checkInAt: string;
   expectedCheckOutAt: string;
   actualCheckOutAt?: string;
   checkOutType?: 'manual' | 'auto' | null;
   status: 'active' | 'checked_out';
+  additionalCharges?: StayAdditionalCharge[];
+  payments?: Payment[];
+  billing?: StayBillingSummary | null;
 }
 
 export interface TaskPhoto {
@@ -121,6 +163,10 @@ export interface AttendanceRecord {
   date: string;
   punchInAt?: string | null;
   punchOutAt?: string | null;
+  punchInPhotoUrl?: string;
+  punchOutPhotoUrl?: string;
+  punchInLocation?: { lat?: number | null; lng?: number | null; label?: string };
+  punchOutLocation?: { lat?: number | null; lng?: number | null; label?: string };
   status: 'on_time' | 'late' | 'absent' | 'on_leave';
   lateMinutes: number;
   workingMinutes: number;
@@ -162,6 +208,11 @@ export interface SalaryRecord {
   overtimePay: number;
   lateDeduction: number;
   unpaidLeaveDeduction: number;
+  bonusAmount?: number;
+  otherDeduction?: number;
+  adjustmentNote?: string;
+  isManuallyEdited?: boolean;
+  editedBy?: { name: string; employeeCode: string } | null;
   netSalary: number;
   status: 'draft' | 'finalized';
   finalizedAt?: string;
@@ -198,4 +249,132 @@ export interface AuditLogEntry {
   entityId?: string;
   summary: string;
   createdAt: string;
+}
+
+export type VendorType = 'travel_agency' | 'ota' | 'corporate' | 'event' | 'other';
+
+export interface Vendor {
+  _id: string;
+  name: string;
+  code: string;
+  type: VendorType;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  gstNumber?: string;
+  address?: string;
+  commissionPercent?: number;
+  notes?: string;
+  isActive: boolean;
+  bookingCount?: number;
+  cancelledCount?: number;
+  totalRooms?: number;
+  totalGuests?: number;
+  totalRevenue?: number;
+  commissionEarned?: number;
+  createdBy?: { name: string; employeeCode: string };
+  createdAt?: string;
+}
+
+export type BookingStatus = 'tentative' | 'confirmed' | 'checked_in' | 'cancelled' | 'no_show';
+export type BookingRoomStatus = 'pending' | 'allocated' | 'checked_in' | 'cancelled';
+
+export interface BookingRoom {
+  _id: string;
+  roomId?: string | Room | null;
+  roomType: Room['type'];
+  guestName?: string;
+  guestPhone?: string;
+  guestAddress?: string;
+  idType?: 'aadhar' | 'pan' | 'passport' | 'driving_license' | 'voter_id' | 'other' | '';
+  idNumber?: string;
+  idDocumentUrl?: string;
+  roomRate?: number;
+  discountAmount?: number;
+  amountToPay?: number;
+  guestCount: number;
+  guests?: Array<{ _id: string; name: string; phone?: string; address?: string; idType?: string; idNumber?: string; idDocumentUrl?: string }>;
+  ratePerNight: number;
+  status: BookingRoomStatus;
+  stayId?: string | Stay | null;
+}
+
+export interface Booking {
+  _id: string;
+  bookingNumber: string;
+  source: 'direct' | 'vendor';
+  vendorId?: string | Vendor | null;
+  vendorReference?: string;
+  guestName: string;
+  guestPhone?: string;
+  guestAddress?: string;
+  idType?: 'aadhar' | 'pan' | 'passport' | 'driving_license' | 'voter_id' | 'other' | '';
+  idNumber?: string;
+  idDocumentUrl?: string;
+  roomRate?: number;
+  discountAmount?: number;
+  amountToPay?: number;
+  guestCount: number;
+  checkInAt: string;
+  checkOutAt: string;
+  status: BookingStatus;
+  advanceAmount: number;
+  paymentStatus: 'not_paid' | 'partial' | 'paid';
+  notes?: string;
+  rooms: BookingRoom[];
+  createdBy?: { name: string; employeeCode: string };
+  createdAt?: string;
+}
+
+export type PaymentType = 'advance' | 'room_charge' | 'additional_charge' | 'final_settlement' | 'refund' | 'other';
+export type PaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer' | 'online' | 'other';
+
+export interface Payment {
+  _id: string;
+  receiptNumber: string;
+  bookingId?: string | Booking | null;
+  stayId?: string | Stay | null;
+  vendorId?: string | Vendor | null;
+  payerName: string;
+  payerPhone?: string;
+  type: PaymentType;
+  direction: 'received' | 'refund';
+  amount: number;
+  paymentMethod: PaymentMethod;
+  referenceNumber?: string;
+  paidAt: string;
+  notes?: string;
+  receivedBy?: { name: string; employeeCode: string };
+}
+
+export interface AccountingSummary {
+  received: number;
+  refunds: number;
+  net: number;
+}
+
+export interface Expense {
+  _id: string;
+  expenseNumber: string;
+  category: 'utilities' | 'food_supplies' | 'housekeeping' | 'maintenance' | 'salary' | 'marketing' | 'vendor_commission' | 'water_bottle' | 'transport' | 'other';
+  description: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  referenceNumber?: string;
+  expenseDate: string;
+  vendorName?: string;
+  isRecurring?: boolean;
+  notes?: string;
+  recordedBy?: { name: string; employeeCode: string };
+}
+
+export interface ProfitReport {
+  period: 'today' | 'month' | 'six_months' | 'year';
+  from: string;
+  to: string;
+  received: number;
+  refunds: number;
+  netCollection: number;
+  expenses: number;
+  profit: number;
 }

@@ -7,7 +7,17 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/ui/Modal';
 import { TableSkeleton, EmptyState } from '@/components/ui/Feedback';
-import { Edit2 } from 'lucide-react';
+import {
+  Edit2,
+  Camera,
+  MapPin,
+  Users,
+  UserCheck,
+  UserX,
+  Clock,
+  CalendarOff,
+  ExternalLink,
+} from 'lucide-react';
 
 interface MonthlyRow {
   employee: Employee;
@@ -21,6 +31,35 @@ interface MonthlyRow {
   };
 }
 
+interface TodayOverviewResponse {
+  date: string;
+  stats: {
+    totalStaff: number;
+    presentCount: number;
+    onTimeCount: number;
+    lateCount: number;
+    onLeaveCount: number;
+    notPunchedInCount: number;
+  };
+  presentRecords: AttendanceRecord[];
+  notPunchedIn: Employee[];
+}
+
+function resolveMediaUrl(url?: string): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  const rawBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+  const origin = rawBase.replace(/\/api\/?$/, '');
+  return `${origin}${url.startsWith('/') ? url : `/${url}`}`;
+}
+
+function formatCoordsLink(loc?: { lat?: number | null; lng?: number | null }): string | null {
+  if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+    return `https://maps.google.com/?q=${loc.lat},${loc.lng}`;
+  }
+  return null;
+}
+
 const STATUS_BADGE: Record<string, string> = {
   on_time: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   late: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -32,14 +71,16 @@ export default function AttendancePage() {
   const { user } = useAuth();
   const { showToast } = useToast();
 
-  const [tab, setTab] = useState<'daily' | 'monthly'>('daily');
+  const [tab, setTab] = useState<'today' | 'daily' | 'monthly'>('today');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
 
+  const [todayOverview, setTodayOverview] = useState<TodayOverviewResponse | null>(null);
   const [dailyRecords, setDailyRecords] = useState<AttendanceRecord[]>([]);
   const [monthlySummary, setMonthlySummary] = useState<MonthlyRow[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
+  const [photoPreviewRecord, setPhotoPreviewRecord] = useState<AttendanceRecord | null>(null);
 
   const [correctModalOpen, setCorrectModalOpen] = useState(false);
   const [corrForm, setCorrForm] = useState({
@@ -57,14 +98,16 @@ export default function AttendancePage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [empList, daily, monthly] = await Promise.all([
+      const [empList, todayData, daily, monthly] = await Promise.all([
         apiFetch<Employee[]>('/employees'),
+        apiFetch<TodayOverviewResponse>(`/attendance/today?date=${date}`),
         apiFetch<AttendanceRecord[]>(`/attendance?date=${date}`),
         apiFetch<{ month: string; summary: MonthlyRow[] }>(
           `/attendance/monthly?month=${month}`
         ),
       ]);
       setEmployees(empList);
+      setTodayOverview(todayData);
       setDailyRecords(daily);
       setMonthlySummary(monthly.summary);
     } finally {
@@ -76,11 +119,11 @@ export default function AttendancePage() {
     loadData();
   }, [loadData]);
 
-  const openCorrection = (rec?: AttendanceRecord) => {
+  const openCorrection = (rec?: AttendanceRecord, presetEmpId?: string, presetStatus?: AttendanceRecord['status']) => {
     setCorrForm({
-      employeeId: rec?.employeeId?._id || employees[0]?._id || '',
+      employeeId: rec?.employeeId?._id || presetEmpId || employees[0]?._id || '',
       date: rec?.date || date,
-      status: rec?.status || 'on_time',
+      status: rec?.status || presetStatus || 'on_time',
       punchInAt: rec?.punchInAt ? rec.punchInAt.slice(0, 16) : '',
       punchOutAt: rec?.punchOutAt ? rec.punchOutAt.slice(0, 16) : '',
       reason: '',
@@ -128,7 +171,18 @@ export default function AttendancePage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-borderWarm bg-surface p-3.5 shadow-card">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTab('today')}
+            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
+              tab === 'today'
+                ? 'bg-navy text-white'
+                : 'bg-mutedSurface text-inkMuted'
+            }`}
+          >
+            Today Overview
+          </button>
           <button
             type="button"
             onClick={() => setTab('daily')}
@@ -152,7 +206,7 @@ export default function AttendancePage() {
             Monthly Summary
           </button>
 
-          {tab === 'daily' ? (
+          {tab !== 'monthly' ? (
             <input
               type="date"
               value={date}
@@ -185,6 +239,318 @@ export default function AttendancePage() {
         <div className="rounded-lg border border-borderWarm bg-surface">
           <TableSkeleton rows={6} />
         </div>
+      ) : tab === 'today' && todayOverview ? (
+        <div className="space-y-4">
+          {/* Today Summary Metrics */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="rounded-lg border border-borderWarm bg-surface p-3.5 shadow-card">
+              <div className="flex items-center justify-between text-xs text-inkMuted">
+                <span>Total Active Staff</span>
+                <Users className="h-4 w-4 text-navy" />
+              </div>
+              <p className="mt-1 text-2xl font-bold text-navy tabular-nums">
+                {todayOverview.stats.totalStaff}
+              </p>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3.5 shadow-card">
+              <div className="flex items-center justify-between text-xs text-emerald-800">
+                <span>Came Today</span>
+                <UserCheck className="h-4 w-4 text-emerald-700" />
+              </div>
+              <p className="mt-1 text-2xl font-bold text-emerald-800 tabular-nums">
+                {todayOverview.stats.presentCount}
+              </p>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3.5 shadow-card">
+              <div className="flex items-center justify-between text-xs text-amber-800">
+                <span>Late</span>
+                <Clock className="h-4 w-4 text-amber-700" />
+              </div>
+              <p className="mt-1 text-2xl font-bold text-amber-800 tabular-nums">
+                {todayOverview.stats.lateCount}
+              </p>
+            </div>
+            <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-3.5 shadow-card">
+              <div className="flex items-center justify-between text-xs text-blue-800">
+                <span>On Leave</span>
+                <CalendarOff className="h-4 w-4 text-blue-700" />
+              </div>
+              <p className="mt-1 text-2xl font-bold text-blue-800 tabular-nums">
+                {todayOverview.stats.onLeaveCount}
+              </p>
+            </div>
+            <div className="rounded-lg border border-red-200 bg-red-50/60 p-3.5 shadow-card">
+              <div className="flex items-center justify-between text-xs text-red-800">
+                <span>Not Punched In</span>
+                <UserX className="h-4 w-4 text-red-700" />
+              </div>
+              <p className="mt-1 text-2xl font-bold text-red-800 tabular-nums">
+                {todayOverview.stats.notPunchedInCount}
+              </p>
+            </div>
+          </div>
+
+          {/* Present / Punched In Staff with Photo & Location */}
+          <div className="rounded-lg border border-borderWarm bg-surface shadow-card">
+            <div className="flex items-center justify-between border-b border-borderWarm px-4 py-3">
+              <div>
+                <h2 className="text-sm font-semibold text-navy">
+                  Punched In / Marked Today ({todayOverview.presentRecords.length})
+                </h2>
+                <p className="text-xs text-inkMuted">
+                  Click any selfie thumbnail to inspect photo & GPS location details.
+                </p>
+              </div>
+            </div>
+            {todayOverview.presentRecords.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  title={`No staff punched in for ${date}`}
+                  description="Punches appear here automatically with selfie and GPS location."
+                />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-borderWarm bg-mutedSurface text-xs font-semibold uppercase text-inkMuted">
+                    <tr>
+                      <th className="px-4 py-2.5">Photo</th>
+                      <th className="px-4 py-2.5">Staff</th>
+                      <th className="px-4 py-2.5">Dept & Shift</th>
+                      <th className="px-4 py-2.5">Punch In / Out</th>
+                      <th className="px-4 py-2.5">GPS Location</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      {isManager && <th className="px-4 py-2.5 text-right">Edit</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-borderWarm">
+                    {todayOverview.presentRecords.map((r) => {
+                      const mapHref = formatCoordsLink(r.punchInLocation);
+                      const outMapHref = formatCoordsLink(r.punchOutLocation);
+                      const photoSrc = resolveMediaUrl(r.punchInPhotoUrl);
+                      const outPhotoSrc = resolveMediaUrl(r.punchOutPhotoUrl);
+                      return (
+                        <tr key={r._id} className="hover:bg-mutedSurface/40">
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center gap-1.5">
+                              {photoSrc ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setPhotoPreviewRecord(r)}
+                                  className="group relative h-11 w-11 overflow-hidden rounded-md border border-borderWarm bg-mutedSurface"
+                                  title="Punch-In selfie & location"
+                                >
+                                  <img
+                                    src={photoSrc}
+                                    alt={r.employeeId?.name || 'Punch In'}
+                                    className="h-full w-full object-cover transition group-hover:scale-105"
+                                  />
+                                  <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-[9px] font-semibold text-white text-center">
+                                    IN
+                                  </span>
+                                </button>
+                              ) : (
+                                <span className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-dashed border-borderWarm text-[10px] text-inkMuted">
+                                  <Camera className="h-4 w-4" />
+                                </span>
+                              )}
+                              {outPhotoSrc && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPhotoPreviewRecord(r)}
+                                  className="group relative h-11 w-11 overflow-hidden rounded-md border border-borderWarm bg-mutedSurface"
+                                  title="Punch-Out selfie & location"
+                                >
+                                  <img
+                                    src={outPhotoSrc}
+                                    alt={`${r.employeeId?.name || 'Staff'} Out`}
+                                    className="h-full w-full object-cover transition group-hover:scale-105"
+                                  />
+                                  <span className="absolute bottom-0 left-0 right-0 bg-red-800/80 text-[9px] font-semibold text-white text-center">
+                                    OUT
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <p className="font-medium text-ink">
+                              {r.employeeId?.name}
+                            </p>
+                            <p className="font-mono text-[11px] text-inkMuted">
+                              {r.employeeId?.employeeCode}
+                            </p>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs">
+                            <span className="capitalize font-medium text-ink">
+                              {r.employeeId?.department}
+                            </span>
+                            {r.shiftId && (
+                              <p className="text-[11px] text-inkMuted">
+                                {r.shiftId.name} ({r.shiftId.startTime}–{r.shiftId.endTime})
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 tabular-nums text-xs text-ink">
+                            <div>
+                              In:{' '}
+                              <strong>
+                                {r.punchInAt
+                                  ? new Date(r.punchInAt).toLocaleTimeString('en-IN', {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })
+                                  : '—'}
+                              </strong>
+                            </div>
+                            <div className="text-inkMuted">
+                              Out:{' '}
+                              {r.punchOutAt
+                                ? new Date(r.punchOutAt).toLocaleTimeString('en-IN', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })
+                                : 'On duty'}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs max-w-[240px] space-y-1.5">
+                            {r.punchInLocation?.label || mapHref ? (
+                              <div className="space-y-0.5">
+                                <p className="flex items-start gap-1 text-ink">
+                                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                                  <span className="line-clamp-2">
+                                    <strong>In:</strong> {r.punchInLocation?.label || 'GPS Captured'}
+                                  </span>
+                                </p>
+                                {mapHref && (
+                                  <a
+                                    href={mapHref}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-navy hover:underline"
+                                  >
+                                    In Map <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-inkMuted">—</span>
+                            )}
+                            {(r.punchOutLocation?.label || outMapHref) && (
+                              <div className="space-y-0.5 border-t border-borderWarm/60 pt-1">
+                                <p className="flex items-start gap-1 text-inkMuted">
+                                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-700" />
+                                  <span className="line-clamp-2">
+                                    <strong>Out:</strong> {r.punchOutLocation?.label || 'GPS Captured'}
+                                  </span>
+                                </p>
+                                {outMapHref && (
+                                  <a
+                                    href={outMapHref}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-navy hover:underline"
+                                  >
+                                    Out Map <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`inline-block rounded border px-2 py-0.5 text-xs font-medium uppercase ${
+                                STATUS_BADGE[r.status] || ''
+                              }`}
+                            >
+                              {r.status.replace('_', ' ')}
+                            </span>
+                          </td>
+                          {isManager && (
+                            <td className="px-4 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openCorrection(r)}
+                                className="rounded border border-borderWarm px-2.5 py-1 text-xs font-medium text-navy hover:bg-mutedSurface"
+                              >
+                                Correct
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Not Punched In Yet */}
+          <div className="rounded-lg border border-borderWarm bg-surface shadow-card">
+            <div className="border-b border-borderWarm px-4 py-3">
+              <h2 className="text-sm font-semibold text-red-800">
+                Not Punched In Yet ({todayOverview.notPunchedIn.length})
+              </h2>
+              <p className="text-xs text-inkMuted">
+                Active staff who have not recorded attendance for {date}.
+              </p>
+            </div>
+            {todayOverview.notPunchedIn.length === 0 ? (
+              <p className="px-4 py-4 text-xs font-medium text-emerald-700">
+                All active staff have punched in or are accounted for today.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-borderWarm bg-mutedSurface text-xs font-semibold uppercase text-inkMuted">
+                    <tr>
+                      <th className="px-4 py-2.5">Staff</th>
+                      <th className="px-4 py-2.5">Department</th>
+                      <th className="px-4 py-2.5">Mobile</th>
+                      <th className="px-4 py-2.5">Assigned Shift</th>
+                      {isManager && <th className="px-4 py-2.5 text-right">Action</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-borderWarm">
+                    {todayOverview.notPunchedIn.map((emp) => (
+                      <tr key={emp._id} className="hover:bg-mutedSurface/40">
+                        <td className="px-4 py-2.5">
+                          <p className="font-medium text-ink">{emp.name}</p>
+                          <p className="font-mono text-[11px] text-inkMuted">
+                            {emp.employeeCode}
+                          </p>
+                        </td>
+                        <td className="px-4 py-2.5 capitalize text-xs text-inkMuted">
+                          {emp.department}
+                        </td>
+                        <td className="px-4 py-2.5 tabular-nums text-xs text-inkMuted">
+                          {emp.mobile}
+                        </td>
+                        <td className="px-4 py-2.5 text-xs text-inkMuted">
+                          {emp.shiftId
+                            ? `${emp.shiftId.name} (${emp.shiftId.startTime}–${emp.shiftId.endTime})`
+                            : '—'}
+                        </td>
+                        {isManager && (
+                          <td className="px-4 py-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => openCorrection(undefined, emp._id, 'absent')}
+                              className="rounded border border-borderWarm px-2.5 py-1 text-xs font-medium text-navy hover:bg-mutedSurface"
+                            >
+                              Mark Status
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
       ) : tab === 'daily' ? (
         dailyRecords.length === 0 ? (
           <EmptyState
@@ -196,10 +562,12 @@ export default function AttendancePage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-borderWarm bg-mutedSurface text-xs font-semibold uppercase text-inkMuted">
                 <tr>
+                  <th className="px-4 py-3">Photo</th>
                   <th className="px-4 py-3">Employee</th>
                   <th className="px-4 py-3">Dept</th>
                   <th className="px-4 py-3">Punch In</th>
                   <th className="px-4 py-3">Punch Out</th>
+                  <th className="px-4 py-3">Location</th>
                   <th className="px-4 py-3">Hours</th>
                   <th className="px-4 py-3">Overtime</th>
                   <th className="px-4 py-3">Status</th>
@@ -207,8 +575,47 @@ export default function AttendancePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-borderWarm">
-                {dailyRecords.map((r) => (
+                {dailyRecords.map((r) => {
+                  const photoSrc = resolveMediaUrl(r.punchInPhotoUrl);
+                  const outPhotoSrc = resolveMediaUrl(r.punchOutPhotoUrl);
+                  const mapHref = formatCoordsLink(r.punchInLocation);
+                  const outMapHref = formatCoordsLink(r.punchOutLocation);
+                  return (
                   <tr key={r._id} className="hover:bg-mutedSurface/40">
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        {photoSrc ? (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoPreviewRecord(r)}
+                            className="relative h-10 w-10 overflow-hidden rounded border border-borderWarm"
+                          >
+                            <img
+                              src={photoSrc}
+                              alt={r.employeeId?.name || 'In'}
+                              className="h-full w-full object-cover"
+                            />
+                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[8px] text-white text-center">IN</span>
+                          </button>
+                        ) : (
+                          <span className="text-xs text-inkMuted">—</span>
+                        )}
+                        {outPhotoSrc && (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoPreviewRecord(r)}
+                            className="relative h-10 w-10 overflow-hidden rounded border border-borderWarm"
+                          >
+                            <img
+                              src={outPhotoSrc}
+                              alt={r.employeeId?.name || 'Out'}
+                              className="h-full w-full object-cover"
+                            />
+                            <span className="absolute bottom-0 inset-x-0 bg-red-800/80 text-[8px] text-white text-center">OUT</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
                     <td className="px-4 py-2.5">
                       <p className="font-medium text-ink">
                         {r.employeeId?.name}
@@ -235,6 +642,36 @@ export default function AttendancePage() {
                             minute: '2-digit',
                           })
                         : '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-inkMuted max-w-[200px] space-y-1">
+                      {r.punchInLocation?.label ? (
+                        <span className="line-clamp-1 text-ink">In: {r.punchInLocation.label}</span>
+                      ) : '—'}
+                      {mapHref && (
+                        <a
+                          href={mapHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block text-[11px] text-navy hover:underline"
+                        >
+                          In Map
+                        </a>
+                      )}
+                      {r.punchOutLocation?.label && (
+                        <span className="line-clamp-1 pt-0.5 text-inkMuted">
+                          Out: {r.punchOutLocation.label}
+                        </span>
+                      )}
+                      {outMapHref && (
+                        <a
+                          href={outMapHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block text-[11px] text-navy hover:underline"
+                        >
+                          Out Map
+                        </a>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 tabular-nums text-xs text-ink">
                       {(r.workingMinutes / 60).toFixed(2)}h
@@ -268,7 +705,7 @@ export default function AttendancePage() {
                       </td>
                     )}
                   </tr>
-                ))}
+                );})}
               </tbody>
             </table>
           </div>
@@ -451,6 +888,95 @@ export default function AttendancePage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Punch-In & Punch-Out Selfie + GPS Inspection Modal */}
+      <Modal
+        open={Boolean(photoPreviewRecord)}
+        onClose={() => setPhotoPreviewRecord(null)}
+        title={`Attendance Verification — ${photoPreviewRecord?.employeeId?.name || ''}`}
+        subtitle={`${photoPreviewRecord?.employeeId?.employeeCode || ''} · ${photoPreviewRecord?.employeeId?.department || ''}`}
+        maxWidth="max-w-lg"
+      >
+        {photoPreviewRecord && (
+          <div className="space-y-4">
+            {/* Punch In Block */}
+            <div className="rounded-lg border border-borderWarm p-3 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold uppercase text-emerald-800">Punch In</span>
+                <span className="tabular-nums text-inkMuted">
+                  {photoPreviewRecord.punchInAt
+                    ? new Date(photoPreviewRecord.punchInAt).toLocaleString('en-IN')
+                    : '—'}
+                </span>
+              </div>
+              {photoPreviewRecord.punchInPhotoUrl && (
+                <img
+                  src={resolveMediaUrl(photoPreviewRecord.punchInPhotoUrl)}
+                  alt="Punch In Selfie"
+                  className="w-full max-h-64 rounded-md border border-borderWarm object-cover bg-mutedSurface"
+                />
+              )}
+              <div className="flex items-start justify-between gap-2 text-xs">
+                <span className="text-inkMuted shrink-0">Location</span>
+                <span className="text-right text-ink">
+                  {photoPreviewRecord.punchInLocation?.label || 'No location label'}
+                </span>
+              </div>
+              {formatCoordsLink(photoPreviewRecord.punchInLocation) && (
+                <div className="text-right">
+                  <a
+                    href={formatCoordsLink(photoPreviewRecord.punchInLocation) || '#'}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-navy hover:underline"
+                  >
+                    Open Punch-In Map <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Punch Out Block */}
+            {(photoPreviewRecord.punchOutAt || photoPreviewRecord.punchOutPhotoUrl) && (
+              <div className="rounded-lg border border-borderWarm p-3 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold uppercase text-red-800">Punch Out</span>
+                  <span className="tabular-nums text-inkMuted">
+                    {photoPreviewRecord.punchOutAt
+                      ? new Date(photoPreviewRecord.punchOutAt).toLocaleString('en-IN')
+                      : '—'}
+                  </span>
+                </div>
+                {photoPreviewRecord.punchOutPhotoUrl && (
+                  <img
+                    src={resolveMediaUrl(photoPreviewRecord.punchOutPhotoUrl)}
+                    alt="Punch Out Selfie"
+                    className="w-full max-h-64 rounded-md border border-borderWarm object-cover bg-mutedSurface"
+                  />
+                )}
+                <div className="flex items-start justify-between gap-2 text-xs">
+                  <span className="text-inkMuted shrink-0">Location</span>
+                  <span className="text-right text-ink">
+                    {photoPreviewRecord.punchOutLocation?.label || 'No location label'}
+                  </span>
+                </div>
+                {formatCoordsLink(photoPreviewRecord.punchOutLocation) && (
+                  <div className="text-right">
+                    <a
+                      href={formatCoordsLink(photoPreviewRecord.punchOutLocation) || '#'}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-navy hover:underline"
+                    >
+                      Open Punch-Out Map <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   );

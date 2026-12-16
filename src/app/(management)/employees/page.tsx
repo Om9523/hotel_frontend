@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/ui/Modal';
 import { TableSkeleton, EmptyState } from '@/components/ui/Feedback';
-import { Plus, Search, Edit2, KeyRound } from 'lucide-react';
+import { Plus, Search, Edit2, KeyRound, IndianRupee } from 'lucide-react';
 
 export default function EmployeesPage() {
   const { user } = useAuth();
@@ -38,7 +38,12 @@ export default function EmployeesPage() {
   const [resetPassword, setResetPassword] = useState('');
   const [resetting, setResetting] = useState(false);
 
+  const [rateTarget, setRateTarget] = useState<Employee | null>(null);
+  const [rateValue, setRateValue] = useState(650);
+  const [savingRate, setSavingRate] = useState(false);
+
   const isManager = user?.role === 'manager';
+  const isSuperAdmin = user?.role === 'super_admin';
 
   const loadData = useCallback(async () => {
     try {
@@ -187,18 +192,155 @@ export default function EmployeesPage() {
               placeholder="Search name, ID, mobile..."
               className="w-56 rounded-md border border-borderWarm py-1.5 pl-8 pr-3 text-sm focus:border-navy focus:outline-none"
             />
+            {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
           </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
           <select
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
             className="rounded-md border border-borderWarm bg-surface px-3 py-1.5 text-sm"
           >
             <option value="">All Departments</option>
+            <option value="manager">Manager</option>
             <option value="reception">Reception</option>
             <option value="housekeeping">Housekeeping</option>
             <option value="kitchen">Kitchen</option>
           </select>
-        </div>
+          {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
 
         {isManager && (
           <button
@@ -210,12 +352,148 @@ export default function EmployeesPage() {
             Add Employee
           </button>
         )}
-      </div>
+        {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
 
       {loading ? (
         <div className="rounded-lg border border-borderWarm bg-surface">
           <TableSkeleton rows={6} />
-        </div>
+          {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
       ) : filtered.length === 0 ? (
         <EmptyState title="No employees found" />
       ) : (
@@ -231,7 +509,9 @@ export default function EmployeesPage() {
                 <th className="px-4 py-3">Daily Rate</th>
                 <th className="px-4 py-3">Leave Bal.</th>
                 <th className="px-4 py-3">Status</th>
-                {isManager && <th className="px-4 py-3 text-right">Actions</th>}
+                {(isManager || isSuperAdmin) && (
+                  <th className="px-4 py-3 text-right">Actions</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-borderWarm">
@@ -271,34 +551,119 @@ export default function EmployeesPage() {
                       {emp.isActive ? 'Active' : 'Inactive'}
                     </span>
                   </td>
-                  {isManager && (
+                  {(isManager || isSuperAdmin) && (
                     <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(emp)}
-                        className="inline-flex items-center gap-1 rounded border border-borderWarm px-2.5 py-1 text-xs font-medium text-ink hover:bg-mutedSurface"
-                      >
-                        <Edit2 className="h-3 w-3" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetTarget(emp);
-                          setResetPassword('');
-                        }}
-                        className="inline-flex items-center gap-1 rounded border border-borderWarm px-2.5 py-1 text-xs font-medium text-navy hover:bg-mutedSurface"
-                      >
-                        <KeyRound className="h-3 w-3" />
-                        Reset PW
-                      </button>
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRateTarget(emp);
+                            setRateValue(emp.dailyRate);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-borderWarm px-2.5 py-1 text-xs font-medium text-navy hover:bg-mutedSurface"
+                        >
+                          <IndianRupee className="h-3 w-3" />
+                          Edit Salary
+                        </button>
+                      )}
+                      {isManager && emp.department !== 'manager' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(emp)}
+                            className="inline-flex items-center gap-1 rounded border border-borderWarm px-2.5 py-1 text-xs font-medium text-ink hover:bg-mutedSurface"
+                          >
+                            <Edit2 className="h-3 w-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTarget(emp);
+                              setResetPassword('');
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-borderWarm px-2.5 py-1 text-xs font-medium text-navy hover:bg-mutedSurface"
+                          >
+                            <KeyRound className="h-3 w-3" />
+                            Reset PW
+                          </button>
+                        </>
+                      )}
                     </td>
                   )}
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+          {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
       )}
 
       {/* Create / Edit Employee Modal */}
@@ -320,7 +685,75 @@ export default function EmployeesPage() {
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm"
               />
-            </div>
+              {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
             <div>
               <label className="block text-xs font-semibold uppercase text-inkMuted">
                 Mobile (10 digits) *
@@ -333,8 +766,144 @@ export default function EmployeesPage() {
                 onChange={(e) => setForm({ ...form, mobile: e.target.value })}
                 className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm"
               />
-            </div>
+              {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
           </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+            {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -355,7 +924,75 @@ export default function EmployeesPage() {
                 <option value="housekeeping">Housekeeping</option>
                 <option value="kitchen">Kitchen</option>
               </select>
-            </div>
+              {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
             <div>
               <label className="block text-xs font-semibold uppercase text-inkMuted">
                 Assigned Shift *
@@ -372,8 +1009,144 @@ export default function EmployeesPage() {
                   </option>
                 ))}
               </select>
-            </div>
+              {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
           </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+            {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -390,7 +1163,75 @@ export default function EmployeesPage() {
                 }
                 className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm"
               />
-            </div>
+              {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
             <div>
               <label className="block text-xs font-semibold uppercase text-inkMuted">
                 Leave Balance (Days)
@@ -404,8 +1245,144 @@ export default function EmployeesPage() {
                 }
                 className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm"
               />
-            </div>
+              {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
           </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+            {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
 
           {!editing && (
             <div>
@@ -422,7 +1399,75 @@ export default function EmployeesPage() {
                 }
                 className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm"
               />
-            </div>
+              {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
           )}
 
           {editing && (
@@ -452,7 +1497,75 @@ export default function EmployeesPage() {
             >
               {saving ? 'Saving...' : editing ? 'Save Changes' : 'Create Employee'}
             </button>
+            {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
           </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
         </form>
       </Modal>
 
@@ -479,7 +1592,75 @@ export default function EmployeesPage() {
               onChange={(e) => setResetPassword(e.target.value)}
               className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm"
             />
+            {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
           </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -494,6 +1675,142 @@ export default function EmployeesPage() {
               className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white"
             >
               {resetting ? 'Resetting...' : 'Reset Password'}
+            </button>
+            {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+        </form>
+      </Modal>
+      {/* Super Admin Daily Salary Rate Modal */}
+      <Modal
+        open={Boolean(rateTarget)}
+        onClose={() => setRateTarget(null)}
+        title={`Edit Salary Rate — ${rateTarget?.name || ''}`}
+        subtitle={`${rateTarget?.employeeCode || ''} · ${rateTarget?.department || ''}`}
+        maxWidth="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rateTarget) return;
+            setSavingRate(true);
+            try {
+              await apiFetch(`/employees/${rateTarget._id}/salary-rate`, {
+                method: 'PATCH',
+                body: JSON.stringify({ dailyRate: Number(rateValue) }),
+              });
+              showToast({
+                type: 'success',
+                title: `Daily rate updated for ${rateTarget.name}`,
+              });
+              setRateTarget(null);
+              loadData();
+            } catch (err) {
+              showToast({
+                type: 'error',
+                title: 'Update failed',
+                description:
+                  err instanceof ApiClientError ? err.message : 'Server error',
+              });
+            } finally {
+              setSavingRate(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Rate (₹ / day) *
+            </label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={rateValue}
+              onChange={(e) => setRateValue(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRateTarget(null)}
+              className="rounded-md border border-borderWarm px-4 py-2 text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRate}
+              className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {savingRate ? 'Saving...' : 'Save Rate'}
             </button>
           </div>
         </form>

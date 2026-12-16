@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Brush, Clock, CalendarOff, User } from 'lucide-react';
+import { Brush, Clock, CalendarOff, User, Lock } from 'lucide-react';
 import { useAuth, getHomeRouteForRole } from '@/context/AuthContext';
 import { NotificationBell } from '@/components/layout/NotificationBell';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -14,10 +14,12 @@ export default function StaffLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, employee, loading, lang, setLang } = useAuth();
+  const { user, employee, hasPunchedInToday, loading, lang, setLang } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const t = STAFF_TEXT[lang];
+
+  const needsPunchIn = Boolean(user && !hasPunchedInToday);
 
   useEffect(() => {
     if (loading) return;
@@ -30,15 +32,22 @@ export default function StaffLayout({
       return;
     }
     if (!['housekeeping', 'kitchen'].includes(user.role)) {
-      router.replace(getHomeRouteForRole(user.role));
+      router.replace(getHomeRouteForRole(user.role, hasPunchedInToday));
+      return;
+    }
+    if (needsPunchIn && !['/punch', '/profile'].includes(pathname)) {
+      router.replace('/punch');
       return;
     }
     if (user.role === 'kitchen' && pathname.startsWith('/tasks')) {
       router.replace('/punch');
     }
-  }, [user, loading, pathname, router]);
+  }, [user, hasPunchedInToday, needsPunchIn, loading, pathname, router]);
 
   if (loading || !user || !['housekeeping', 'kitchen'].includes(user.role)) {
+    return null;
+  }
+  if (needsPunchIn && !['/punch', '/profile'].includes(pathname)) {
     return null;
   }
 
@@ -95,7 +104,17 @@ export default function StaffLayout({
         </header>
 
         {/* Scrollable Content */}
-        <main className="flex-1 px-4 py-4 pb-24">{children}</main>
+        <main className="flex-1 px-4 py-4 pb-24">
+          {needsPunchIn && (
+            <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-900">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <span>
+                Punch in with your selfie first to unlock Tasks &amp; Leave. GPS location is captured automatically after taking the photo.
+              </span>
+            </div>
+          )}
+          {children}
+        </main>
 
         {/* Fixed Bottom Navigation */}
         <nav
@@ -104,7 +123,23 @@ export default function StaffLayout({
         >
           {navItems.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const locked = needsPunchIn && !['/punch', '/profile'].includes(item.href);
             const Icon = item.icon;
+            if (locked) {
+              return (
+                <div
+                  key={item.href}
+                  title="Punch in first to unlock"
+                  className="flex flex-1 flex-col items-center justify-center gap-1 py-2.5 min-h-[60px] text-xs font-medium text-inkMuted/45 cursor-not-allowed select-none"
+                >
+                  <div className="relative">
+                    <Icon className="h-5 w-5 opacity-50" />
+                    <Lock className="absolute -right-2 -top-1 h-3 w-3 text-amber-700" />
+                  </div>
+                  <span>{item.label}</span>
+                </div>
+              );
+            }
             return (
               <Link
                 key={item.href}

@@ -23,7 +23,7 @@ export default function HomePage() {
     <div className="flex min-h-screen items-center justify-center bg-canvas">
       <div className="text-center">
         <p className="font-serif text-2xl font-semibold text-navy">
-          Hotel Raj Residency
+          hotel
         </p>
         <p className="mt-2 text-xs text-inkMuted">Loading workspace...</p>
       </div>
