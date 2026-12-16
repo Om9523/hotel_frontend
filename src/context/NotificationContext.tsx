@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getAccessToken } from '@/lib/api';
 import { AppNotification } from '@/lib/types';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
@@ -48,8 +48,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
     refreshNotifications();
 
+    const token = getAccessToken();
     const socket: Socket = io(SOCKET_URL, {
       withCredentials: true,
+      auth: token ? { token } : undefined,
       transports: ['websocket', 'polling'],
     });
 

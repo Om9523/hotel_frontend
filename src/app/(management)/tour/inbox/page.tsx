@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
-import { apiFetch, ApiClientError } from '@/lib/api';
+import { apiFetch, ApiClientError, getAccessToken } from '@/lib/api';
 import { TourConversation, TourMessage, TourItinerary } from '@/lib/tourTypes';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -56,7 +56,12 @@ export default function TourInboxPage() {
 
   useEffect(() => {
     loadConversations();
-    const socket = io(SOCKET_URL, { withCredentials: true, transports: ['websocket', 'polling'] });
+    const token = getAccessToken();
+    const socket = io(SOCKET_URL, {
+      withCredentials: true,
+      auth: token ? { token } : undefined,
+      transports: ['websocket', 'polling'],
+    });
     socket.on('tour:message', (evt: { conversationId: string }) => {
       void loadConversations();
       if (activeConv && evt.conversationId === activeConv._id) {

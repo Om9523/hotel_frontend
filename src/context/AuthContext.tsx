@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, setAuthTokens, clearAuthTokens } from '@/lib/api';
 import { Employee, User } from '@/lib/types';
 
 interface AuthContextValue {
@@ -72,7 +72,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLangState(data.employee.preferredLanguage);
       }
     } catch {
-      setUser(null);
+      clearAuthTokens();
+    setUser(null);
       setEmployee(null);
       setHasPunchedInToday(true);
     } finally {
@@ -86,6 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (identifier: string, password: string) => {
     const data = await apiFetch<{
+      accessToken?: string;
+      refreshToken?: string;
       user: User;
       employee: Employee | null;
       hasPunchedInToday?: boolean;
@@ -93,6 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
     });
+    setAuthTokens(data.accessToken, data.refreshToken);
     const punched =
       data.user.role === 'super_admin' || TOUR_ROLES.includes(data.user.role)
         ? true
@@ -112,6 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore logout network error
     }
+    clearAuthTokens();
     setUser(null);
     setEmployee(null);
     setHasPunchedInToday(true);
