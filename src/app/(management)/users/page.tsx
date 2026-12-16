@@ -19,6 +19,7 @@ export default function UsersPage() {
     mobile: '',
     email: '',
     temporaryPassword: '',
+    dailyRate: 1800,
   });
   const [creating, setCreating] = useState(false);
 
@@ -48,7 +49,13 @@ export default function UsersPage() {
         title: `Manager account ${created.employeeCode} created`,
         description: 'They will be required to change their password on first login.',
       });
-      setForm({ name: '', mobile: '', email: '', temporaryPassword: '' });
+      setForm({
+        name: '',
+        mobile: '',
+        email: '',
+        temporaryPassword: '',
+        dailyRate: 1800,
+      });
       loadUsers();
     } catch (err) {
       showToast({
@@ -142,6 +149,20 @@ export default function UsersPage() {
               }
               placeholder="Min 6 characters"
               className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm focus:border-navy focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase text-inkMuted">
+              Daily Salary Rate (₹ / day)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={form.dailyRate}
+              onChange={(e) =>
+                setForm({ ...form, dailyRate: Number(e.target.value) })
+              }
+              className="mt-1 w-full rounded-md border border-borderWarm px-3 py-2 text-sm tabular-nums focus:border-navy focus:outline-none"
             />
           </div>
           <button

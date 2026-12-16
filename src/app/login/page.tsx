@@ -16,7 +16,7 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function LoginPage() {
-  const { user, loading, login } = useAuth();
+  const { user, hasPunchedInToday, loading, login } = useAuth();
   const router = useRouter();
 
   const [identifier, setIdentifier] = useState('');
@@ -32,10 +32,10 @@ export default function LoginPage() {
       if (user.mustChangePassword) {
         router.replace('/change-password');
       } else {
-        router.replace(getHomeRouteForRole(user.role));
+        router.replace(getHomeRouteForRole(user.role, hasPunchedInToday));
       }
     }
-  }, [user, loading, router]);
+  }, [user, hasPunchedInToday, loading, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,7 +46,7 @@ export default function LoginPage() {
       if (loggedUser.mustChangePassword) {
         router.push('/change-password');
       } else {
-        router.push(getHomeRouteForRole(loggedUser.role));
+        router.push(getHomeRouteForRole(loggedUser.role, loggedUser.hasPunchedInToday));
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -72,7 +72,7 @@ export default function LoginPage() {
         {!imgError ? (
           <img
             src="https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1600&q=80"
-            alt="Hotel Raj Residency interior"
+            alt="hotel interior"
             onError={() => setImgError(true)}
             className="absolute inset-0 h-full w-full object-cover opacity-70 animate-ken-burns"
           />
@@ -100,7 +100,7 @@ export default function LoginPage() {
           <div className="max-w-md">
             <div className="mb-4 h-0.5 w-12 bg-brass-light" />
             <h1 className="font-serif text-4xl font-semibold tracking-tight text-white leading-tight">
-              Hotel Raj Residency
+              hotel
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-white/90">
               Calm daily operations workspace for Front Desk, Housekeeping,
@@ -126,7 +126,7 @@ export default function LoginPage() {
               Staff Operations Portal
             </p>
             <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">
-              Hotel Raj Residency
+              hotel
             </h1>
           </div>
 

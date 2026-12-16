@@ -8,7 +8,7 @@ import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiClientError } from '@/lib/api';
 
 export default function ChangePasswordPage() {
-  const { user, loading, refreshMe, logout } = useAuth();
+  const { user, hasPunchedInToday, loading, refreshMe, logout } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
 
@@ -50,7 +50,7 @@ export default function ChangePasswordPage() {
         description: 'Your account is now ready.',
       });
       if (user) {
-        router.replace(getHomeRouteForRole(user.role));
+        router.replace(getHomeRouteForRole(user.role, hasPunchedInToday));
       }
     } catch (err) {
       setError(

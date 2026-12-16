@@ -13,6 +13,8 @@ import {
   Wrench,
   CheckCircle2,
   Edit2,
+  Receipt,
+  PlusCircle,
 } from 'lucide-react';
 
 const LEFT_BORDER_STATUS: Record<RoomStatus, string> = {
@@ -29,6 +31,7 @@ export function FloorRoomMap({
   canReviewPhotos,
   onCheckIn,
   onCheckOut,
+  onOpenFolio,
   onOpenHistory,
   onOpenReview,
   onEdit,
@@ -38,6 +41,7 @@ export function FloorRoomMap({
   canReviewPhotos: boolean;
   onCheckIn?: (room: Room) => void;
   onCheckOut?: (room: Room) => void;
+  onOpenFolio?: (room: Room) => void;
   onOpenHistory: (room: Room) => void;
   onOpenReview?: (room: Room) => void;
   onEdit?: (room: Room) => void;
@@ -147,29 +151,75 @@ export function FloorRoomMap({
                       </div>
                     )}
 
-                    {room.status === 'occupied' && room.currentStayId && (
-                      <div className="mt-3 rounded-[10px] border border-[var(--st-occ-border)] bg-[var(--st-occ-bg)] px-3 py-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <UserCheck className="h-3.5 w-3.5 shrink-0 text-[var(--st-occ-text)]" />
-                          <p className="truncate text-[13px] font-semibold text-[var(--pms-text)]">
-                            {room.currentStayId.guestName}
+                    {room.status === 'occupied' && room.currentStayId && (() => {
+                      const billing = room.currentStayId.billing;
+                      const balanceDue = billing?.balanceDue ?? 0;
+                      const paidAmount = billing?.paidAmount ?? 0;
+                      const extrasTotal = billing?.additionalChargesTotal ?? 0;
+                      return (
+                        <div className="mt-3 rounded-[10px] border border-[var(--st-occ-border)] bg-[var(--st-occ-bg)] px-3 py-2.5">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <UserCheck className="h-3.5 w-3.5 shrink-0 text-[var(--st-occ-text)]" />
+                              <p className="truncate text-[13px] font-semibold text-[var(--pms-text)]">
+                                {room.currentStayId.guestName}
+                              </p>
+                            </div>
+                            {billing && (
+                              <span
+                                className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                                  balanceDue > 0
+                                    ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                    : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                }`}
+                              >
+                                {balanceDue > 0
+                                  ? `Due ₹${balanceDue.toLocaleString('en-IN')}`
+                                  : 'Paid'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 pl-5 text-[12px] text-[var(--pms-text-muted)] tabular-nums">
+                            Out:{' '}
+                            <span className="font-medium text-[var(--st-occ-text)]">
+                              {new Date(
+                                room.currentStayId.expectedCheckOutAt
+                              ).toLocaleString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
                           </p>
+                          <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--st-occ-border)]/70 pt-2 text-[11.5px]">
+                            <span className="text-[var(--pms-text-muted)] tabular-nums truncate">
+                              Paid ₹{paidAmount.toLocaleString('en-IN')}
+                              {extrasTotal > 0 ? ` · +₹${extrasTotal.toLocaleString('en-IN')} ext` : ''}
+                            </span>
+                            {onOpenFolio && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenFolio(room)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-1 text-[11.5px] font-semibold text-[var(--pms-navy)] border border-[var(--pms-border)] shadow-xs transition-colors hover:bg-[var(--pms-navy)] hover:text-white"
+                              >
+                                {canOperateStays ? (
+                                  <>
+                                    <PlusCircle className="h-3 w-3" />
+                                    <span>Extras / Pay</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Receipt className="h-3 w-3" />
+                                    <span>Folio</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <p className="mt-0.5 pl-5 text-[12px] text-[var(--pms-text-muted)] tabular-nums">
-                          Check-out:{' '}
-                          <span className="font-medium text-[var(--st-occ-text)]">
-                            {new Date(
-                              room.currentStayId.expectedCheckOutAt
-                            ).toLocaleString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </p>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {room.status === 'cleaning' && (
                       <div className="mt-3 rounded-[10px] border border-[var(--st-clean-border)] bg-[var(--st-clean-bg)] px-3 py-2 text-[12.5px] font-medium text-[var(--st-clean-text)]">

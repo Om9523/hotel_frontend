@@ -6,10 +6,10 @@ import { Room, RoomStatus, HousekeepingTask } from '@/lib/types';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { FloorRoomMap } from '@/components/rooms/FloorRoomMap';
-import { CheckInModal, RoomHistoryModal } from '@/components/rooms/RoomModals';
+import { CheckInModal, RoomHistoryModal, RoomFolioModal, CheckOutModal } from '@/components/rooms/RoomModals';
 import { PhotoReviewModal } from '@/components/housekeeping/PhotoReviewModal';
 import { RoomStatusBadge } from '@/components/ui/RoomStatusBadge';
-import { Modal, ConfirmDialog } from '@/components/ui/Modal';
+import { Modal } from '@/components/ui/Modal';
 import { TableSkeleton, EmptyState } from '@/components/ui/Feedback';
 import { Plus, Search, LayoutGrid, List, Edit2 } from 'lucide-react';
 
@@ -38,7 +38,7 @@ export default function RoomsPage() {
 
   const [checkInRoom, setCheckInRoom] = useState<Room | null>(null);
   const [checkOutRoom, setCheckOutRoom] = useState<Room | null>(null);
-  const [checkOutLoading, setCheckOutLoading] = useState(false);
+  const [folioRoom, setFolioRoom] = useState<Room | null>(null);
   const [historyRoom, setHistoryRoom] = useState<Room | null>(null);
   const [reviewTask, setReviewTask] = useState<HousekeepingTask | null>(null);
 
@@ -123,31 +123,6 @@ export default function RoomsPage() {
     }
   };
 
-  const handleCheckOut = async () => {
-    if (!checkOutRoom?.currentStayId) return;
-    setCheckOutLoading(true);
-    try {
-      await apiFetch(`/stays/${checkOutRoom.currentStayId._id}/check-out`, {
-        method: 'POST',
-      });
-      showToast({
-        type: 'success',
-        title: `Room ${checkOutRoom.roomNumber} checked out`,
-        description: 'Housekeeping task created automatically.',
-      });
-      setCheckOutRoom(null);
-      loadRooms();
-    } catch (err) {
-      showToast({
-        type: 'error',
-        title: 'Check-out failed',
-        description: err instanceof ApiClientError ? err.message : 'Server error',
-      });
-    } finally {
-      setCheckOutLoading(false);
-    }
-  };
-
   const filteredRooms = rooms.filter((r) => {
     if (statusFilter && r.status !== statusFilter) return false;
     if (floorFilter && String(r.floor) !== floorFilter) return false;
@@ -170,7 +145,7 @@ export default function RoomsPage() {
       {/* Page Subheader + Floor Switcher */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="mt-0.5 text-[13px] text-[var(--pms-text-muted)]">
-          Live inventory, guest check-in/out, and housekeeping readiness across Hotel Raj Residency
+          Live inventory, guest check-in/out, and housekeeping readiness across hotel
         </p>
 
 
@@ -288,7 +263,7 @@ export default function RoomsPage() {
       </div>
 
       {loading ? (
-        <div className="rounded-[14px] border border-[var(--pms-border)] bg-[var(--pms-card)]">
+        <div className="rounded-[14px] border border-[var(--pms-border)] bg-[var(--pms-card]">
           <TableSkeleton rows={6} />
         </div>
       ) : filteredRooms.length === 0 ? (
@@ -301,6 +276,7 @@ export default function RoomsPage() {
           canReviewPhotos={isManager || user?.role === 'super_admin'}
           onCheckIn={setCheckInRoom}
           onCheckOut={setCheckOutRoom}
+          onOpenFolio={setFolioRoom}
           onOpenHistory={setHistoryRoom}
           onEdit={isManager ? openEditModal : undefined}
           onOpenReview={(room) => {
@@ -322,6 +298,7 @@ export default function RoomsPage() {
                 <th className="px-5 py-3.5">Rate / Night</th>
                 <th className="px-5 py-3.5">Status</th>
                 <th className="px-5 py-3.5">Current Guest / Task</th>
+                <th className="px-5 py-3.5">Billing / Dues</th>
                 <th className="px-5 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
@@ -344,7 +321,50 @@ export default function RoomsPage() {
                   <td className="px-5 py-3 text-[13px] text-[var(--pms-text-muted)]">
                     {r.currentStayId ? r.currentStayId.guestName : r.notes || '—'}
                   </td>
+                  <td className="px-5 py-3 text-[12.5px] tabular-nums">
+                    {r.currentStayId?.billing ? (
+                      <div className="flex flex-col">
+                        <span className="text-[var(--pms-text-muted)]">
+                          Paid ₹{r.currentStayId.billing.paidAmount.toLocaleString('en-IN')}
+                          {r.currentStayId.billing.additionalChargesTotal > 0
+                            ? ` (+₹${r.currentStayId.billing.additionalChargesTotal.toLocaleString('en-IN')} ext)`
+                            : ''}
+                        </span>
+                        <span
+                          className={`font-semibold ${
+                            r.currentStayId.billing.balanceDue > 0
+                              ? 'text-rose-700'
+                              : 'text-emerald-700'
+                          }`}
+                        >
+                          {r.currentStayId.billing.balanceDue > 0
+                            ? `Due ₹${r.currentStayId.billing.balanceDue.toLocaleString('en-IN')}`
+                            : 'Paid in full'}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-[var(--pms-text-muted)]">—</span>
+                    )}
+                  </td>
                   <td className="px-5 py-3 text-right space-x-2 whitespace-nowrap">
+                    {r.currentStayId && (
+                      <button
+                        type="button"
+                        onClick={() => setFolioRoom(r)}
+                        className="inline-flex h-8 items-center rounded-lg bg-[var(--pms-navy)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--pms-navy-hover)]"
+                      >
+                        {canOperateStays ? 'Extras / Pay' : 'Folio'}
+                      </button>
+                    )}
+                    {canOperateStays && r.status === 'occupied' && (
+                      <button
+                        type="button"
+                        onClick={() => setCheckOutRoom(r)}
+                        className="inline-flex h-8 items-center rounded-lg border border-[var(--st-occ-border)] bg-[var(--st-occ-bg)] px-3 text-xs font-semibold text-[var(--st-occ-text)] transition-colors hover:opacity-90"
+                      >
+                        Check Out
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setHistoryRoom(r)}
@@ -358,7 +378,7 @@ export default function RoomsPage() {
                         onClick={() => openEditModal(r)}
                         className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 text-xs font-semibold text-[var(--pms-text)] transition-colors hover:bg-[var(--pms-card-subtle)]"
                       >
-                        <Edit2 className="h-3 w-3" />
+                        <Edit2 className="h-4 w-4" />
                         Edit
                       </button>
                     )}
@@ -370,181 +390,155 @@ export default function RoomsPage() {
         </div>
       )}
 
-      {/* Add / Edit Room Modal */}
-      <Modal
-        open={roomModalOpen}
-        onClose={() => setRoomModalOpen(false)}
-        title={editingRoom ? `Edit Room ${editingRoom.roomNumber}` : 'Create New Room'}
-      >
-        <form onSubmit={handleSaveRoom} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold uppercase text-[var(--pms-text-muted)]">
-                Room Number *
-              </label>
-              <input
-                type="text"
-                required
-                value={formState.roomNumber}
-                onChange={(e) =>
-                  setFormState({ ...formState, roomNumber: e.target.value })
-                }
-                className="mt-1 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-2 text-sm text-[var(--pms-text)] focus:border-[var(--pms-navy)] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold uppercase text-[var(--pms-text-muted)]">
-                Floor *
-              </label>
-              <input
-                type="number"
-                min={0}
-                required
-                value={formState.floor}
-                onChange={(e) =>
-                  setFormState({ ...formState, floor: Number(e.target.value) })
-                }
-                className="mt-1 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-2 text-sm text-[var(--pms-text)] focus:border-[var(--pms-navy)] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold uppercase text-[var(--pms-text-muted)]">
-                Room Type *
-              </label>
-              <select
-                value={formState.type}
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    type: e.target.value as Room['type'],
-                  })
-                }
-                className="mt-1 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-2 text-sm text-[var(--pms-text)] focus:border-[var(--pms-navy)] focus:outline-none"
-              >
-                <option value="Standard">Standard</option>
-                <option value="Deluxe">Deluxe</option>
-                <option value="Executive">Executive</option>
-                <option value="Suite">Suite</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold uppercase text-[var(--pms-text-muted)]">
-                Rate per Night (₹) *
-              </label>
-              <input
-                type="number"
-                min={1}
-                required
-                value={formState.ratePerNight}
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    ratePerNight: Number(e.target.value),
-                  })
-                }
-                className="mt-1 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-2 text-sm text-[var(--pms-text)] focus:border-[var(--pms-navy)] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase text-[var(--pms-text-muted)]">
-              Status
-            </label>
-            <select
-              value={formState.status}
-              disabled={editingRoom?.status === 'occupied'}
-              onChange={(e) =>
-                setFormState({
-                  ...formState,
-                  status: e.target.value as RoomStatus,
-                })
-              }
-              className="mt-1 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-2 text-sm text-[var(--pms-text)] focus:border-[var(--pms-navy)] focus:outline-none disabled:opacity-60"
-            >
-              <option value="available">Available</option>
-              <option value="out_of_order">Out of order (Maintenance)</option>
-              {editingRoom && editingRoom.status === 'occupied' && (
-                <option value="occupied">Occupied</option>
-              )}
-              {editingRoom && editingRoom.status === 'cleaning' && (
-                <option value="cleaning">Cleaning</option>
-              )}
-              {editingRoom && editingRoom.status === 'ready' && (
-                <option value="ready">Ready</option>
-              )}
-            </select>
-            {editingRoom?.status === 'occupied' && (
-              <p className="mt-1 text-[11px] text-[var(--pms-text-muted)]">
-                Check out the guest first to change an occupied room&apos;s status.
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase text-[var(--pms-text-muted)]">
-              Maintenance / Notes
-            </label>
-            <input
-              type="text"
-              value={formState.notes}
-              onChange={(e) =>
-                setFormState({ ...formState, notes: e.target.value })
-              }
-              placeholder="Optional room notes"
-              className="mt-1 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-2 text-sm text-[var(--pms-text)] focus:border-[var(--pms-navy)] focus:outline-none"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={() => setRoomModalOpen(false)}
-              className="h-9 rounded-lg bg-[var(--pms-btn-gray)] px-4 text-sm font-medium text-[var(--pms-btn-gray-text)] hover:bg-[var(--pms-btn-gray-hover)]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="h-9 rounded-lg bg-[var(--pms-navy)] px-4 text-sm font-semibold text-white hover:bg-[var(--pms-navy-hover)] disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : editingRoom ? 'Save Changes' : 'Create Room'}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
+      {/* Room Modals */}
       <CheckInModal
         room={checkInRoom}
         onClose={() => setCheckInRoom(null)}
         onSuccess={loadRooms}
       />
-
-      <ConfirmDialog
-        open={Boolean(checkOutRoom)}
-        onClose={() => setCheckOutRoom(null)}
-        onConfirm={handleCheckOut}
-        loading={checkOutLoading}
-        title={`Check Out Room ${checkOutRoom?.roomNumber || ''}?`}
-        message="This will mark the stay as checked out, set the room to Cleaning, and notify Housekeeping."
-        confirmLabel="Confirm Check Out"
+      <RoomFolioModal
+        room={folioRoom}
+        canOperateStays={canOperateStays}
+        onClose={() => setFolioRoom(null)}
+        onUpdated={loadRooms}
       />
-
+      <CheckOutModal
+        room={checkOutRoom}
+        onClose={() => setCheckOutRoom(null)}
+        onCheckedOut={loadRooms}
+      />
       <RoomHistoryModal
         room={historyRoom}
         onClose={() => setHistoryRoom(null)}
       />
-
       <PhotoReviewModal
         task={reviewTask}
         readOnly={!isManager}
         onClose={() => setReviewTask(null)}
         onReviewed={loadRooms}
       />
+
+      {/* Room Edit Modal */}
+      <Modal
+        open={roomModalOpen}
+        onClose={() => setRoomModalOpen(false)}
+        title={editingRoom ? `Edit Room ${editingRoom.roomNumber}` : 'Add Room'}
+        maxWidth="max-w-3xl"
+      >
+        <div className="p-6">
+          <h2 className="mb-4 text-xl font-semibold">
+            {editingRoom ? 'Edit Room' : 'Add Room'}
+          </h2>
+
+          <form onSubmit={handleSaveRoom} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-[var(--pms-text)]">
+                  Room Number
+                </label>
+                <input
+                  type="text"
+                  value={formState.roomNumber}
+                  onChange={(e) => setFormState({ ...formState, roomNumber: e.target.value })}
+                  required
+                  className="h-10 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 text-sm text-[var(--pms-text)] placeholder:text-[var(--pms-text-muted)] focus:border-[var(--pms-navy)] focus:outline-none focus:ring-2 focus:ring-[var(--pms-navy)]/15"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-[var(--pms-text)]">
+                  Floor
+                </label>
+                <input
+                  type="number"
+                  value={formState.floor}
+                  onChange={(e) => setFormState({ ...formState, floor: Number(e.target.value) })}
+                  min={1}
+                  required
+                  className="h-10 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 text-sm text-[var(--pms-text)] placeholder:text-[var(--pms-text-muted)] focus:border-[var(--pms-navy)] focus:outline-none focus:ring-2 focus:ring-[var(--pms-navy)]/15"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-[var(--pms-text)]">
+                  Room Type
+                </label>
+                <select
+                  value={formState.type}
+                  onChange={(e) => setFormState({ ...formState, type: e.target.value as Room['type'] })}
+                  required
+                  className="h-10 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 text-sm text-[var(--pms-text)] focus:border-[var(--pms-navy)] focus:outline-none"
+                >
+                  <option value="Deluxe">Deluxe</option>
+                  <option value="Suite">Suite</option>
+                  <option value="Standard">Standard</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-[var(--pms-text)]">
+                  Rate per Night
+                </label>
+                <input
+                  type="number"
+                  value={formState.ratePerNight}
+                  onChange={(e) => setFormState({ ...formState, ratePerNight: Number(e.target.value) })}
+                  min={0}
+                  required
+                  className="h-10 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 text-sm text-[var(--pms-text)] placeholder:text-[var(--pms-text-muted)] focus:border-[var(--pms-navy)] focus:outline-none focus:ring-2 focus:ring-[var(--pms-navy)]/15"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-[var(--pms-text)]">
+                  Status
+                </label>
+                <select
+                  value={formState.status}
+                  onChange={(e) => setFormState({ ...formState, status: e.target.value as RoomStatus })}
+                  required
+                  className="h-10 w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 text-sm text-[var(--pms-text)] focus:border-[var(--pms-navy)] focus:outline-none"
+                >
+                  <option value="available">Available</option>
+                  <option value="occupied">Occupied</option>
+                  <option value="cleaning">Cleaning</option>
+                  <option value="ready">Ready</option>
+                  <option value="out_of_order">Out of order</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-[var(--pms-text)]">
+                Notes
+              </label>
+              <textarea
+                value={formState.notes}
+                onChange={(e) => setFormState({ ...formState, notes: e.target.value })}
+                rows={3}
+                className="w-full rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-2 text-sm text-[var(--pms-text)] placeholder:text-[var(--pms-text-muted)] focus:border-[var(--pms-navy)] focus:outline-none focus:ring-2 focus:ring-[var(--pms-navy)]/15"
+              />
+            </div>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setRoomModalOpen(false)}
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-4 text-sm font-semibold text-[var(--pms-text)] transition-colors hover:bg-[var(--pms-card-subtle)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--pms-navy)] px-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[var(--pms-navy-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--pms-navy)]/30"
+              >
+                {saving ? 'Saving...' : editingRoom ? 'Update Room' : 'Create Room'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </Modal>
     </div>
   );
 }

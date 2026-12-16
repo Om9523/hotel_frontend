@@ -7,9 +7,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Room, HousekeepingTask, LeaveRequest } from '@/lib/types';
 import { FloorRoomMap } from '@/components/rooms/FloorRoomMap';
-import { CheckInModal, RoomHistoryModal } from '@/components/rooms/RoomModals';
+import { CheckInModal, RoomHistoryModal, RoomFolioModal, CheckOutModal } from '@/components/rooms/RoomModals';
 import { PhotoReviewModal } from '@/components/housekeeping/PhotoReviewModal';
-import { ConfirmDialog } from '@/components/ui/Modal';
 import { TableSkeleton } from '@/components/ui/Feedback';
 import {
   Camera,
@@ -49,7 +48,7 @@ export default function DashboardPage() {
 
   const [checkInRoom, setCheckInRoom] = useState<Room | null>(null);
   const [checkOutRoom, setCheckOutRoom] = useState<Room | null>(null);
-  const [checkOutLoading, setCheckOutLoading] = useState(false);
+  const [folioRoom, setFolioRoom] = useState<Room | null>(null);
   const [historyRoom, setHistoryRoom] = useState<Room | null>(null);
   const [reviewTask, setReviewTask] = useState<HousekeepingTask | null>(null);
 
@@ -71,31 +70,6 @@ export default function DashboardPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  const handleConfirmCheckOut = async () => {
-    if (!checkOutRoom?.currentStayId) return;
-    setCheckOutLoading(true);
-    try {
-      await apiFetch(`/stays/${checkOutRoom.currentStayId._id}/check-out`, {
-        method: 'POST',
-      });
-      showToast({
-        type: 'success',
-        title: `Room ${checkOutRoom.roomNumber} checked out`,
-        description: 'Moved to Cleaning and Housekeeping notified.',
-      });
-      setCheckOutRoom(null);
-      loadData();
-    } catch (err) {
-      showToast({
-        type: 'error',
-        title: 'Check-out failed',
-        description: err instanceof ApiClientError ? err.message : 'Server error',
-      });
-    } finally {
-      setCheckOutLoading(false);
-    }
-  };
 
   const handleOpenRoomReview = async (room: Room) => {
     if (!room.currentTaskId?._id) return;
@@ -464,6 +438,7 @@ export default function DashboardPage() {
           canReviewPhotos={isManager || user?.role === 'super_admin'}
           onCheckIn={setCheckInRoom}
           onCheckOut={setCheckOutRoom}
+          onOpenFolio={setFolioRoom}
           onOpenHistory={setHistoryRoom}
           onOpenReview={handleOpenRoomReview}
         />
@@ -475,16 +450,17 @@ export default function DashboardPage() {
         onSuccess={loadData}
       />
 
-      <ConfirmDialog
-        open={Boolean(checkOutRoom)}
+      <RoomFolioModal
+        room={folioRoom}
+        canOperateStays={canOperateStays}
+        onClose={() => setFolioRoom(null)}
+        onUpdated={loadData}
+      />
+
+      <CheckOutModal
+        room={checkOutRoom}
         onClose={() => setCheckOutRoom(null)}
-        onConfirm={handleConfirmCheckOut}
-        loading={checkOutLoading}
-        title={`Check Out Room ${checkOutRoom?.roomNumber || ''}?`}
-        message={`Checking out ${
-          checkOutRoom?.currentStayId?.guestName || 'guest'
-        } will immediately mark the room as Cleaning and notify Housekeeping.`}
-        confirmLabel="Confirm Check Out"
+        onCheckedOut={loadData}
       />
 
       <RoomHistoryModal

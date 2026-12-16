@@ -25,7 +25,7 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: 'Hotel Raj Residency — Operations CRM',
+  title: 'hotel — Operations CRM',
   description:
     'Hotel management portal for rooms, housekeeping, attendance, and payroll.',
 };
