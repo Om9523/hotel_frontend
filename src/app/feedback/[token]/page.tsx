@@ -38,7 +38,7 @@ export default function PublicFeedbackPage() {
     <div className="min-h-screen flex items-center justify-center bg-[#F4F6F9] p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
         <p className="text-xs font-bold uppercase tracking-wider text-[#C5A66A]">
-          Sharma Tours &amp; Travels
+          Vion Holidays
         </p>
         <h1 className="text-xl font-bold text-[#172C46]">
           How was your trip{info?.customerId?.name ? `, ${info.customerId.name}` : ''}?

@@ -297,18 +297,18 @@ export default function ManagementLayout({
     [...visibleNav]
       .sort((a, b) => b.href.length - a.href.length)
       .find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))?.label ||
-    (workspaceMode === 'tour' ? 'Sharma Tours & Travels' : 'Operations');
+    (workspaceMode === 'tour' ? 'Vion Holidays' : 'Operations');
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-sidebarBg text-ink border-r border-borderWarm">
       <div className="flex items-center justify-between border-b border-borderWarm px-5 py-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-navy text-white font-heading text-base font-bold shadow-sm">
-            {workspaceMode === 'tour' ? 'S' : 'R'}
+            {workspaceMode === 'tour' ? 'V' : 'R'}
           </div>
           <div>
             <p className="font-heading text-[15px] font-bold text-ink leading-tight">
-              {workspaceMode === 'tour' ? 'Sharma Tours' : 'hotel'}
+              {workspaceMode === 'tour' ? 'Vion Holidays' : 'hotel'}
             </p>
             <p className="text-[10px] uppercase tracking-[0.14em] text-navy font-semibold">
               {workspaceMode === 'tour' ? 'Tours & Travels' : 'Operations CRM'}
@@ -342,7 +342,7 @@ export default function ManagementLayout({
               className="w-full appearance-none rounded-lg border border-borderWarm bg-canvas py-2 pl-3 pr-8 text-xs font-semibold text-ink focus:border-navy focus:outline-none disabled:opacity-60"
             >
               <option value="hotel">Hotel Operations</option>
-              <option value="tour">Tour &amp; Travels (Sharma Tours)</option>
+              <option value="tour">Tour &amp; Travels (Vion Holidays)</option>
             </select>
             <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 text-inkMuted" />
           </div>

@@ -113,7 +113,7 @@ export default function TourSettingsPage() {
               Agency Profile, Configurable GST &amp; Pricing Defaults
             </h2>
             <p className="text-xs text-inkMuted">
-              Isolated configuration for Sharma Tours &amp; Travels (separate from Hotel settings)
+              Isolated configuration for Vion Holidays (separate from Hotel settings)
             </p>
           </div>
           {isManager && (

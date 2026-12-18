@@ -66,7 +66,7 @@ export default function TourDashboardPage() {
           </div>
           <div>
             <h2 className="font-heading text-lg font-bold text-ink">
-              Sharma Tours &amp; Travels — Command Center
+              Vion Holidays — Command Center
             </h2>
             <p className="text-xs text-inkMuted">
               Domestic Packages, WhatsApp Lead Pipeline, Quotes, Vouchers &amp; GST Accounts

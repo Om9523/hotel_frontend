@@ -49,7 +49,7 @@ export function buildItineraryWhatsAppUrl({
   const lines = [
     `Namaste ${clientName || 'Guest'},`,
     '',
-    `Here is your customized itinerary from *Sharma Tours & Travels*:`,
+    `Here is your customized itinerary from *Vion Holidays*:`,
     `*${itinerary.title}* (${itinerary.nights} Nights / ${itinerary.daysCount} Days)`,
     `Quote: V${version.versionNumber} | Travelers: ${version.paxAdults} Adults${
       version.paxChildren ? `, ${version.paxChildren} Children` : ''
@@ -85,7 +85,7 @@ export function buildLeadGreetingWhatsAppUrl({
   packageName?: string | null;
 }): string {
   const waPhone = formatWhatsAppPhone(phone);
-  const text = `Namaste ${clientName || 'Guest'}, thank you for contacting *Sharma Tours & Travels*${
+  const text = `Namaste ${clientName || 'Guest'}, thank you for contacting *Vion Holidays*${
     packageName ? ` regarding *${packageName}*` : ''
   }. Please share your travel dates and number of travelers so we can send your itinerary.`;
   const encoded = encodeURIComponent(text);
@@ -110,7 +110,7 @@ export function buildVoucherClientWhatsAppUrl({
   const lines = [
     `Namaste ${clientName},`,
     '',
-    `Here are your *${voucher.serviceType.toUpperCase()}* confirmation & dispatch details from *Sharma Tours & Travels*:`,
+    `Here are your *${voucher.serviceType.toUpperCase()}* confirmation & dispatch details from *Vion Holidays*:`,
     `*Booking:* ${booking.bookingNumber} · ${booking.title}`,
     `*Voucher:* ${voucher.voucherNumber} (${voucher.serviceTitle})`,
     `*Date:* ${formattedDate}`,
@@ -154,7 +154,7 @@ export function buildVoucherDriverWhatsAppUrl({
   const lines = [
     `Namaste ${voucher.driverName || 'Driver Ji'},`,
     '',
-    `*Duty Dispatch — Sharma Tours & Travels*`,
+    `*Duty Dispatch — Vion Holidays*`,
     `*Booking:* ${booking.bookingNumber} · ${booking.title}`,
     `*Date:* ${formattedDate}`,
     `*Client Name:* ${booking.customerId?.name || 'Guest'} (${totalPax} Pax)`,
