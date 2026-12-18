@@ -43,6 +43,8 @@ export default function ItineraryBuilderPage() {
   const [saving, setSaving] = useState(false);
 
   // Editable state mirroring activeVersion
+  const [title, setTitle] = useState('');
+  const [nights, setNights] = useState(3);
   const [days, setDays] = useState<TourItineraryDay[]>([]);
   const [paxAdults, setPaxAdults] = useState(2);
   const [paxChildren, setPaxChildren] = useState(0);
@@ -77,6 +79,8 @@ export default function ItineraryBuilderPage() {
         apiFetch<TourActivity[]>('/tour/activities'),
       ]);
       setItinerary(itRes.itinerary);
+      setTitle(itRes.itinerary.title);
+      setNights(itRes.itinerary.nights || Math.max(1, (itRes.versions[0]?.days?.length || 2) - 1));
       setVersions(itRes.versions);
       if (itRes.versions.length > 0) {
         selectVersion(itRes.versions[0]);
@@ -96,16 +100,41 @@ export default function ItineraryBuilderPage() {
   }, [loadBuilder]);
 
   const addDay = () => {
-    setDays((prev) => [
-      ...prev,
-      {
-        dayNumber: prev.length + 1,
-        title: `Day ${prev.length + 1}`,
-        summary: '',
-        mealsIncluded: 'Breakfast & Dinner',
-        items: [],
-      },
-    ]);
+    setDays((prev) => {
+      const next = [
+        ...prev,
+        {
+          dayNumber: prev.length + 1,
+          title: `Day ${prev.length + 1}`,
+          summary: '',
+          mealsIncluded: 'Breakfast & Dinner',
+          items: [],
+        },
+      ];
+      setNights(Math.max(1, next.length - 1));
+      return next;
+    });
+  };
+
+  const applyDaysCount = (targetDays: number) => {
+    const safeDays = Math.max(1, Math.min(30, targetDays));
+    setNights(Math.max(1, safeDays - 1));
+    setDays((prev) => {
+      if (prev.length === safeDays) return prev;
+      if (prev.length > safeDays) return prev.slice(0, safeDays);
+      const next = [...prev];
+      while (next.length < safeDays) {
+        const num = next.length + 1;
+        next.push({
+          dayNumber: num,
+          title: `Day ${num}`,
+          summary: '',
+          mealsIncluded: num === safeDays ? 'Breakfast' : 'Breakfast & Dinner',
+          items: [],
+        });
+      }
+      return next;
+    });
   };
 
   const addItemToDay = (dayIdx: number, item: TourItineraryItem) => {
@@ -132,6 +161,9 @@ export default function ItineraryBuilderPage() {
           method: 'PATCH',
           body: JSON.stringify({
             createNewVersion,
+            title,
+            nights,
+            daysCount: days.length,
             days,
             paxAdults,
             paxChildren,
@@ -170,7 +202,7 @@ export default function ItineraryBuilderPage() {
       const url = buildItineraryWhatsAppUrl({
         phone: leadObj?.phone,
         clientName: leadObj?.name,
-        itinerary,
+        itinerary: { ...itinerary, title, nights, daysCount: days.length },
         version: {
           ...activeVersion,
           days,
@@ -245,29 +277,70 @@ export default function ItineraryBuilderPage() {
     <div className="space-y-5">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-borderWarm bg-surface p-4 shadow-card">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded bg-navy-soft px-2 py-0.5 font-mono text-xs font-bold text-navy">
               {itinerary.code}
             </span>
-            <h2 className="font-heading text-lg font-bold text-ink">{itinerary.title}</h2>
+            <input
+              disabled={!canWrite}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="h-8 min-w-[220px] flex-1 max-w-md rounded border border-borderWarm px-2.5 font-heading text-sm font-bold text-ink"
+            />
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-inkMuted">
-            <span>Version:</span>
-            {versions.map((v) => (
-              <button
-                key={v._id}
-                type="button"
-                onClick={() => selectVersion(v)}
-                className={`rounded-md px-2 py-0.5 font-semibold ${
-                  activeVersion._id === v._id
-                    ? 'bg-navy text-white'
-                    : 'border border-borderWarm bg-canvas text-ink'
-                }`}
-              >
-                V{v.versionNumber} ({v.status})
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-3 text-xs text-inkMuted">
+            {typeof itinerary.leadId === 'object' && itinerary.leadId ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800 border border-emerald-200">
+                Client: {itinerary.leadId.name} ({itinerary.leadId.phone})
+              </span>
+            ) : (
+              <span className="rounded-md bg-canvas px-2 py-0.5 border border-borderWarm">
+                {itinerary.isTemplate ? 'Package Template' : 'No Client Linked'}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <span>Nights:</span>
+              <input
+                disabled={!canWrite}
+                type="number"
+                min={1}
+                max={29}
+                value={nights}
+                onChange={(e) => {
+                  const n = Math.max(1, Number(e.target.value) || 1);
+                  setNights(n);
+                }}
+                className="h-7 w-14 rounded border border-borderWarm px-1.5 text-xs font-semibold text-ink"
+              />
+              <span>Days:</span>
+              <input
+                disabled={!canWrite}
+                type="number"
+                min={1}
+                max={30}
+                value={days.length}
+                onChange={(e) => applyDaysCount(Number(e.target.value) || 1)}
+                className="h-7 w-14 rounded border border-borderWarm px-1.5 text-xs font-semibold text-ink"
+              />
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span>Version:</span>
+              {versions.map((v) => (
+                <button
+                  key={v._id}
+                  type="button"
+                  onClick={() => selectVersion(v)}
+                  className={`rounded-md px-2 py-0.5 font-semibold ${
+                    activeVersion._id === v._id
+                      ? 'bg-navy text-white'
+                      : 'border border-borderWarm bg-canvas text-ink'
+                  }`}
+                >
+                  V{v.versionNumber} ({v.status})
+                </button>
+              ))}
+            </span>
           </div>
         </div>
 

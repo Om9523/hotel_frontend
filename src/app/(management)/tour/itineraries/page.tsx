@@ -30,6 +30,8 @@ export default function TourItinerariesPage() {
     isTemplate: false,
     templateId: '',
     leadId: '',
+    clientName: '',
+    clientPhone: '',
     nights: 3,
     daysCount: 4,
     paxAdults: 2,
@@ -176,8 +178,8 @@ export default function TourItinerariesPage() {
                       {item.isTemplate
                         ? 'Ready Package Template'
                         : typeof item.leadId === 'object' && item.leadId
-                          ? `Lead: ${item.leadId.name} (${item.leadId.phone})`
-                          : 'Custom Quote'}
+                          ? `Client: ${item.leadId.name} (${item.leadId.phone})`
+                          : 'Custom Quote (No Client Linked)'}
                     </div>
                   </td>
                   <td className="px-4 py-3">
@@ -239,31 +241,59 @@ export default function TourItinerariesPage() {
             </label>
           </div>
           {!form.isTemplate && (
-            <div>
-              <label className="block font-semibold uppercase text-inkMuted">Link to Lead</label>
-              <select
-                value={form.leadId}
-                onChange={(e) => {
-                  const ld = leads.find((l) => l._id === e.target.value);
-                  setForm({
-                    ...form,
-                    leadId: e.target.value,
-                    title: ld ? `${ld.name} — ${ld.packageLabel || ld.destinationInterest || 'Tour'}` : form.title,
-                    paxAdults: ld?.paxAdults || 2,
-                    nights: ld?.nights || form.nights,
-                    daysCount: ld?.days || form.daysCount,
-                  });
-                }}
-                className="mt-1 h-9 w-full rounded border border-borderWarm px-2 text-sm"
-              >
-                <option value="">Select Lead (Optional)</option>
-                {leads.map((l) => (
-                  <option key={l._id} value={l._id}>
-                    {l.name} ({l.phone}) — {l.packageLabel || l.destinationInterest}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <>
+              <div>
+                <label className="block font-semibold uppercase text-inkMuted">Select Existing Lead</label>
+                <select
+                  value={form.leadId}
+                  onChange={(e) => {
+                    const ld = leads.find((l) => l._id === e.target.value);
+                    setForm({
+                      ...form,
+                      leadId: e.target.value,
+                      clientName: ld?.name || '',
+                      clientPhone: ld?.phone || '',
+                      title: ld ? `${ld.name} — ${ld.packageLabel || ld.destinationInterest || 'Tour'}` : form.title,
+                      paxAdults: ld?.paxAdults || 2,
+                      nights: ld?.nights || form.nights,
+                      daysCount: ld?.days || form.daysCount,
+                    });
+                  }}
+                  className="mt-1 h-9 w-full rounded border border-borderWarm px-2 text-sm"
+                >
+                  <option value="">-- Or Enter New Client Below --</option>
+                  {leads.map((l) => (
+                    <option key={l._id} value={l._id}>
+                      {l.name} ({l.phone}) — {l.packageLabel || l.destinationInterest}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {!form.leadId && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-semibold uppercase text-inkMuted">Client Name *</label>
+                    <input
+                      required={!form.isTemplate && !form.leadId}
+                      placeholder="e.g. Rahul Verma"
+                      value={form.clientName}
+                      onChange={(e) => setForm({ ...form, clientName: e.target.value })}
+                      className="mt-1 h-9 w-full rounded border border-borderWarm px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold uppercase text-inkMuted">Client Mobile *</label>
+                    <input
+                      required={!form.isTemplate && !form.leadId}
+                      placeholder="10-digit WhatsApp no."
+                      value={form.clientPhone}
+                      onChange={(e) => setForm({ ...form, clientPhone: e.target.value })}
+                      className="mt-1 h-9 w-full rounded border border-borderWarm px-3 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+            </>
           )}
           <div>
             <label className="block font-semibold uppercase text-inkMuted">Clone from Package Template</label>
@@ -301,15 +331,30 @@ export default function TourItinerariesPage() {
           <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="block font-semibold uppercase text-inkMuted">Nights</label>
-              <input type="number" min={1} value={form.nights} onChange={(e) => setForm({ ...form, nights: Number(e.target.value) })} className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm" />
+              <input
+                type="number"
+                min={1}
+                value={form.nights}
+                onChange={(e) => {
+                  const n = Math.max(1, Number(e.target.value) || 1);
+                  setForm({ ...form, nights: n, daysCount: n + 1 });
+                }}
+                className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm"
+              />
             </div>
             <div>
               <label className="block font-semibold uppercase text-inkMuted">Days</label>
-              <input type="number" min={1} value={form.daysCount} onChange={(e) => setForm({ ...form, daysCount: Number(e.target.value) })} className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm" />
+              <input
+                type="number"
+                min={1}
+                value={form.daysCount}
+                onChange={(e) => setForm({ ...form, daysCount: Math.max(1, Number(e.target.value) || 1) })}
+                className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm"
+              />
             </div>
             <div>
               <label className="block font-semibold uppercase text-inkMuted">Adults</label>
-              <input type="number" min={1} value={form.paxAdults} onChange={(e) => setForm({ ...form, paxAdults: Number(e.target.value) })} className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm" />
+              <input type="number" min={1} value={form.paxAdults} onChange={(e) => setForm({ ...form, paxAdults: Math.max(1, Number(e.target.value) || 1) })} className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm" />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
