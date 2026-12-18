@@ -9,13 +9,16 @@ import {
   TourDestination,
   TourHotel,
   TourItinerary,
+  TourItineraryVersion,
+  TourLead,
   TourVehicle,
   TourVendor,
 } from '@/lib/tourTypes';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/ui/Modal';
-import { Plus, MapPin, Building2, Car, Compass, Users, Briefcase, Package } from 'lucide-react';
+import { Plus, MapPin, Building2, Car, Compass, Users, Briefcase, Package, MessageCircle } from 'lucide-react';
+import { buildItineraryWhatsAppUrl } from '@/lib/whatsappShare';
 
 type TabKey = 'packages' | 'destinations' | 'hotels' | 'vehicles' | 'activities' | 'vendors' | 'customers';
 
@@ -32,9 +35,20 @@ export default function TourMasterPage() {
   const [activities, setActivities] = useState<TourActivity[]>([]);
   const [vendors, setVendors] = useState<TourVendor[]>([]);
   const [customers, setCustomers] = useState<TourCustomer[]>([]);
+  const [leads, setLeads] = useState<TourLead[]>([]);
 
   const [modalKind, setModalKind] = useState<TabKey | null>(null);
   const [rateHotel, setRateHotel] = useState<TourHotel | null>(null);
+  const [sendPkg, setSendPkg] = useState<TourItinerary | null>(null);
+  const [sendPkgForm, setSendPkgForm] = useState({
+    leadId: '',
+    clientName: '',
+    clientPhone: '',
+    nights: 3,
+    daysCount: 4,
+    paxAdults: 2,
+  });
+  const [sendingPkg, setSendingPkg] = useState(false);
 
   const [destForm, setDestForm] = useState({ name: '', state: '', bestSeason: '', highlights: '' });
   const [vendorForm, setVendorForm] = useState({ name: '', category: 'hotel', contactPerson: '', phone: '', city: '', gstNumber: '' });
@@ -57,7 +71,7 @@ export default function TourMasterPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [pkg, dst, htl, veh, act, vnd, cst] = await Promise.all([
+      const [pkg, dst, htl, veh, act, vnd, cst, ldRes] = await Promise.all([
         apiFetch<TourItinerary[]>('/tour/itineraries?isTemplate=true'),
         apiFetch<TourDestination[]>('/tour/destinations'),
         apiFetch<TourHotel[]>('/tour/hotels'),
@@ -65,6 +79,7 @@ export default function TourMasterPage() {
         apiFetch<TourActivity[]>('/tour/activities'),
         apiFetch<TourVendor[]>('/tour/vendors'),
         apiFetch<TourCustomer[]>('/tour/customers'),
+        apiFetch<{ items: TourLead[] }>('/tour/leads?limit=50').catch(() => ({ items: [] })),
       ]);
       setPackages(pkg);
       setDestinations(dst);
@@ -73,6 +88,7 @@ export default function TourMasterPage() {
       setActivities(act);
       setVendors(vnd);
       setCustomers(cst);
+      setLeads(ldRes.items);
     } catch {
       showToast({ type: 'error', title: 'Failed to load Tour master data' });
     }
@@ -140,6 +156,77 @@ export default function TourMasterPage() {
     }
   };
 
+  const openSendPackageModal = (pkg: TourItinerary) => {
+    setSendPkg(pkg);
+    setSendPkgForm({
+      leadId: '',
+      clientName: '',
+      clientPhone: '',
+      nights: pkg.nights || 3,
+      daysCount: pkg.daysCount || 4,
+      paxAdults: 2,
+    });
+  };
+
+  const handleDispatchPackage = async (sendViaWhatsApp: boolean) => {
+    if (!sendPkg) return;
+    if (!sendPkgForm.leadId && (!sendPkgForm.clientName.trim() || !sendPkgForm.clientPhone.trim())) {
+      showToast({ type: 'error', title: 'Select a Lead or enter Client Name & Mobile' });
+      return;
+    }
+    setSendingPkg(true);
+    try {
+      const selectedLead = leads.find((l) => l._id === sendPkgForm.leadId);
+      const clientName = selectedLead?.name || sendPkgForm.clientName.trim();
+      const clientPhone = selectedLead?.phone || sendPkgForm.clientPhone.trim();
+
+      const res = await apiFetch<{ itinerary: TourItinerary; version: TourItineraryVersion }>(
+        '/tour/itineraries',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            title: `${clientName} — ${sendPkg.title}`,
+            templateId: sendPkg._id,
+            leadId: sendPkgForm.leadId || null,
+            clientName,
+            clientPhone,
+            nights: sendPkgForm.nights,
+            daysCount: sendPkgForm.daysCount,
+            paxAdults: sendPkgForm.paxAdults,
+          }),
+        }
+      );
+
+      if (sendViaWhatsApp) {
+        await apiFetch(`/tour/itineraries/versions/${res.version._id}/send`, {
+          method: 'POST',
+          body: JSON.stringify({ sendWhatsApp: false }),
+        }).catch(() => {});
+        const url = buildItineraryWhatsAppUrl({
+          phone: clientPhone,
+          clientName,
+          itinerary: res.itinerary,
+          version: res.version,
+        });
+        window.open(url, '_blank', 'noopener,noreferrer');
+        showToast({ type: 'success', title: `Opening ${sendPkg.title} in WhatsApp` });
+        setSendPkg(null);
+      } else {
+        showToast({ type: 'success', title: 'Quote created from package' });
+        setSendPkg(null);
+        router.push(`/tour/itineraries/${res.itinerary._id}`);
+      }
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'Failed to prepare package',
+        description: err instanceof ApiClientError ? err.message : undefined,
+      });
+    } finally {
+      setSendingPkg(false);
+    }
+  };
+
   const TABS: Array<{ key: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { key: 'packages', label: `Packages (${packages.length})`, icon: Package },
     { key: 'destinations', label: `Destinations (${destinations.length})`, icon: MapPin },
@@ -203,20 +290,32 @@ export default function TourMasterPage() {
                 </div>
                 <p className="mt-2 text-xs text-inkMuted">{p.highlights || 'Domestic package template'}</p>
               </div>
-              <div className="mt-4 flex items-center justify-between border-t border-borderWarm pt-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-borderWarm pt-3">
                 <div>
                   <span className="text-[11px] text-inkMuted">Starting at</span>
                   <p className="text-sm font-bold text-ink tabular-nums">
                     ₹{(p.startingPricePerPerson || 0).toLocaleString('en-IN')} / person
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => router.push(`/tour/itineraries/${p._id}`)}
-                  className="h-8 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover"
-                >
-                  Open Builder
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {(user?.role === 'manager' || user?.role === 'sales_agent') && (
+                    <button
+                      type="button"
+                      onClick={() => openSendPackageModal(p)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Send to Client
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/tour/itineraries/${p._id}`)}
+                    className="h-8 rounded-lg bg-navy px-2.5 text-xs font-semibold text-white hover:bg-navy-hover"
+                  >
+                    Edit Template
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -428,6 +527,133 @@ export default function TourMasterPage() {
             <button type="submit" className="h-9 rounded-lg bg-navy px-4 text-sm font-semibold text-white">Add Rate</button>
           </div>
         </form>
+      </Modal>
+
+      {/* 1-Click Send Master Package to Client Modal */}
+      <Modal
+        open={Boolean(sendPkg)}
+        onClose={() => setSendPkg(null)}
+        title={sendPkg ? `Send Package — ${sendPkg.title}` : 'Send Package'}
+        subtitle="Select an existing Lead or enter Client Name & Mobile to send on WhatsApp or customize first"
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="block font-semibold uppercase text-inkMuted">Existing Lead (Optional)</label>
+            <select
+              value={sendPkgForm.leadId}
+              onChange={(e) => {
+                const ld = leads.find((l) => l._id === e.target.value);
+                setSendPkgForm({
+                  ...sendPkgForm,
+                  leadId: e.target.value,
+                  clientName: ld?.name || '',
+                  clientPhone: ld?.phone || '',
+                  paxAdults: ld?.paxAdults || sendPkgForm.paxAdults,
+                  nights: ld?.nights || sendPkgForm.nights,
+                  daysCount: ld?.days || sendPkgForm.daysCount,
+                });
+              }}
+              className="mt-1 h-9 w-full rounded border border-borderWarm px-2 text-sm"
+            >
+              <option value="">-- Or Enter New Client Below --</option>
+              {leads.map((l) => (
+                <option key={l._id} value={l._id}>
+                  {l.name} ({l.phone})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {!sendPkgForm.leadId && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-semibold uppercase text-inkMuted">Client Name *</label>
+                <input
+                  placeholder="e.g. Amit Sharma"
+                  value={sendPkgForm.clientName}
+                  onChange={(e) => setSendPkgForm({ ...sendPkgForm, clientName: e.target.value })}
+                  className="mt-1 h-9 w-full rounded border border-borderWarm px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-inkMuted">WhatsApp Mobile *</label>
+                <input
+                  placeholder="10-digit mobile"
+                  value={sendPkgForm.clientPhone}
+                  onChange={(e) => setSendPkgForm({ ...sendPkgForm, clientPhone: e.target.value })}
+                  className="mt-1 h-9 w-full rounded border border-borderWarm px-3 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="block font-semibold uppercase text-inkMuted">Nights</label>
+              <input
+                type="number"
+                min={1}
+                value={sendPkgForm.nights}
+                onChange={(e) => {
+                  const n = Math.max(1, Number(e.target.value) || 1);
+                  setSendPkgForm({ ...sendPkgForm, nights: n, daysCount: n + 1 });
+                }}
+                className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold uppercase text-inkMuted">Days</label>
+              <input
+                type="number"
+                min={1}
+                value={sendPkgForm.daysCount}
+                onChange={(e) =>
+                  setSendPkgForm({ ...sendPkgForm, daysCount: Math.max(1, Number(e.target.value) || 1) })
+                }
+                className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold uppercase text-inkMuted">Adults</label>
+              <input
+                type="number"
+                min={1}
+                value={sendPkgForm.paxAdults}
+                onChange={(e) =>
+                  setSendPkgForm({ ...sendPkgForm, paxAdults: Math.max(1, Number(e.target.value) || 1) })
+                }
+                className="mt-1 h-9 w-full rounded border border-borderWarm px-2.5 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSendPkg(null)}
+              className="h-9 rounded-lg border border-borderWarm px-3 text-xs font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={sendingPkg}
+              onClick={() => void handleDispatchPackage(false)}
+              className="h-9 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+            >
+              Customize in Builder
+            </button>
+            <button
+              type="button"
+              disabled={sendingPkg}
+              onClick={() => void handleDispatchPackage(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Send on WhatsApp
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
