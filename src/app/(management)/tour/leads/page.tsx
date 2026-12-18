@@ -9,7 +9,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, TableSkeleton } from '@/components/ui/Feedback';
-import { Plus, Search, MessageSquare, FileText, Sparkles, Phone } from 'lucide-react';
+import { Plus, Search, MessageSquare, FileText, Phone, MessageCircle } from 'lucide-react';
+import { buildItineraryWhatsAppUrl, buildLeadGreetingWhatsAppUrl } from '@/lib/whatsappShare';
 
 const STAGES: Array<{ value: TourLeadStage; label: string; color: string }> = [
   { value: 'new', label: 'New', color: 'bg-blue-100 text-blue-800' },
@@ -34,7 +35,6 @@ export default function TourLeadsPage() {
   const [search, setSearch] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [simOpen, setSimOpen] = useState(false);
   const [selectedLead, setSelectedLead] = useState<TourLead | null>(null);
   const [leadQuotes, setLeadQuotes] = useState<TourItinerary[]>([]);
 
@@ -52,11 +52,6 @@ export default function TourLeadsPage() {
     budget: 0,
     travelStartDate: '',
     rawInquiryText: '',
-  });
-  const [simForm, setSimForm] = useState({
-    phone: '9811223344',
-    name: 'Karan Mehta',
-    message: 'Hello, I am interested in Dehradun Package',
   });
   const [noteText, setNoteText] = useState('');
   const [lostReasonInput, setLostReasonInput] = useState('');
@@ -144,32 +139,6 @@ export default function TourLeadsPage() {
     }
   };
 
-  const handleSimulateWhatsApp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await apiFetch('/tour/whatsapp/simulate-inbound', {
-        method: 'POST',
-        body: JSON.stringify(simForm),
-      });
-      showToast({
-        type: 'success',
-        title: 'WhatsApp inquiry ingested',
-        description: 'Package & Nights/Days extracted and auto-assigned.',
-      });
-      setSimOpen(false);
-      loadData();
-    } catch (err) {
-      showToast({
-        type: 'error',
-        title: 'Simulation failed',
-        description: err instanceof ApiClientError ? err.message : undefined,
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleStageChange = async (leadId: string, stage: TourLeadStage) => {
     try {
       const updated = await apiFetch<TourLead>(`/tour/leads/${leadId}/stage`, {
@@ -231,6 +200,35 @@ export default function TourLeadsPage() {
     }
   };
 
+  const handleSendLeadOnWhatsApp = async (lead: TourLead, specificQuote?: TourItinerary) => {
+    const quote = specificQuote || lead.latestItinerary;
+    if (quote?.activeVersionId) {
+      if (quote.activeVersionId.status === 'draft') {
+        await apiFetch(`/tour/itineraries/versions/${quote.activeVersionId._id}/send`, {
+          method: 'POST',
+          body: JSON.stringify({ sendWhatsApp: false }),
+        }).catch(() => {});
+      }
+      const url = buildItineraryWhatsAppUrl({
+        phone: lead.phone,
+        clientName: lead.name,
+        itinerary: quote,
+        version: quote.activeVersionId,
+      });
+      window.open(url, '_blank', 'noopener,noreferrer');
+      showToast({ type: 'success', title: `Opening WhatsApp for ${lead.name}` });
+      loadData();
+      return;
+    }
+
+    const url = buildLeadGreetingWhatsAppUrl({
+      phone: lead.phone,
+      clientName: lead.name,
+      packageName: lead.packageLabel || lead.destinationInterest,
+    });
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -259,24 +257,14 @@ export default function TourLeadsPage() {
         </div>
 
         {canWrite && (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setSimOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Test WhatsApp Pre-Fill
-            </button>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
-            >
-              <Plus className="h-4 w-4" />
-              Add Lead
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
+          >
+            <Plus className="h-4 w-4" />
+            Add Lead
+          </button>
         )}
       </div>
 
@@ -285,7 +273,7 @@ export default function TourLeadsPage() {
           <TableSkeleton rows={6} />
         </div>
       ) : leads.length === 0 ? (
-        <EmptyState title="No tour leads found" description="Create a lead or simulate an incoming pre-filled WhatsApp inquiry." />
+        <EmptyState title="No tour leads found" description="Click Add Lead to record a client inquiry, build an itinerary, and send it on WhatsApp." />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-borderWarm bg-surface shadow-card">
           <table className="w-full text-left text-xs sm:text-sm">
@@ -302,12 +290,60 @@ export default function TourLeadsPage() {
             <tbody className="divide-y divide-borderWarm">
               {leads.map((lead) => {
                 const st = STAGES.find((s) => s.value === lead.stage) || STAGES[0];
-                return (
+                const handleSendLeadOnWhatsApp = async (lead: TourLead, specificQuote?: TourItinerary) => {
+    const quote = specificQuote || lead.latestItinerary;
+    if (quote?.activeVersionId) {
+      if (quote.activeVersionId.status === 'draft') {
+        await apiFetch(`/tour/itineraries/versions/${quote.activeVersionId._id}/send`, {
+          method: 'POST',
+          body: JSON.stringify({ sendWhatsApp: false }),
+        }).catch(() => {});
+      }
+      const url = buildItineraryWhatsAppUrl({
+        phone: lead.phone,
+        clientName: lead.name,
+        itinerary: quote,
+        version: quote.activeVersionId,
+      });
+      window.open(url, '_blank', 'noopener,noreferrer');
+      showToast({ type: 'success', title: `Opening WhatsApp for ${lead.name}` });
+      loadData();
+      return;
+    }
+
+    const url = buildLeadGreetingWhatsAppUrl({
+      phone: lead.phone,
+      clientName: lead.name,
+      packageName: lead.packageLabel || lead.destinationInterest,
+    });
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  return (
                   <tr key={lead._id} className="hover:bg-mutedSurface/40">
                     <td className="px-4 py-3">
                       <div className="font-semibold text-ink">{lead.name}</div>
-                      <div className="flex items-center gap-1 text-xs text-inkMuted">
-                        <Phone className="h-3 w-3" /> {lead.phone} · {lead.leadCode}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-inkMuted">
+                        <span className="inline-flex items-center gap-1">
+                          <Phone className="h-3 w-3" /> {lead.phone}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleSendLeadOnWhatsApp(lead)}
+                          title={
+                            lead.latestItinerary?.activeVersionId
+                              ? `Send Itinerary (${lead.latestItinerary.code}) on WhatsApp`
+                              : 'Chat on WhatsApp'
+                          }
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                            lead.latestItinerary?.activeVersionId
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                              : 'border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          }`}
+                        >
+                          <MessageCircle className="h-3 w-3" />
+                          {lead.latestItinerary?.activeVersionId ? 'Send Itinerary' : 'WhatsApp'}
+                        </button>
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -436,37 +472,6 @@ export default function TourLeadsPage() {
         </form>
       </Modal>
 
-      {/* Pre-filled WhatsApp Test Simulator Modal */}
-      <Modal
-        open={simOpen}
-        onClose={() => setSimOpen(false)}
-        title="Simulate Pre-Filled WhatsApp Lead"
-        subtitle="Test auto-extraction of Package + Nights/Days + Round-Robin assignment before Meta API keys are added"
-      >
-        <form onSubmit={handleSimulateWhatsApp} className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold uppercase text-inkMuted">Customer Phone</label>
-              <input required value={simForm.phone} onChange={(e) => setSimForm({ ...simForm, phone: e.target.value })} className="mt-1 h-9 w-full rounded-md border border-borderWarm px-3 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold uppercase text-inkMuted">WhatsApp Name</label>
-              <input value={simForm.name} onChange={(e) => setSimForm({ ...simForm, name: e.target.value })} className="mt-1 h-9 w-full rounded-md border border-borderWarm px-3 text-sm" />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold uppercase text-inkMuted">Pre-filled Message</label>
-            <textarea rows={3} required value={simForm.message} onChange={(e) => setSimForm({ ...simForm, message: e.target.value })} className="mt-1 w-full rounded-md border border-borderWarm p-2.5 text-sm" />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setSimOpen(false)} className="h-9 rounded-lg border border-borderWarm px-4 text-sm">Cancel</button>
-            <button type="submit" disabled={saving} className="h-9 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white">
-              {saving ? 'Sending...' : 'Ingest Inbound Inquiry'}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
       {/* Lead Detail Modal */}
       <Modal
         open={Boolean(selectedLead)}
@@ -562,19 +567,33 @@ export default function TourLeadsPage() {
               ) : (
                 <div className="space-y-1.5">
                   {leadQuotes.map((q) => (
-                    <button
+                    <div
                       key={q._id}
-                      type="button"
-                      onClick={() => router.push(`/tour/itineraries/${q._id}`)}
-                      className="flex w-full items-center justify-between rounded border border-borderWarm px-3 py-2 text-left hover:bg-mutedSurface"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-borderWarm px-3 py-2"
                     >
-                      <span className="font-semibold text-ink">
-                        {q.code} · {q.title}
-                      </span>
-                      <span className="font-bold text-navy">
-                        V{q.activeVersionId?.versionNumber || 1} · ₹{(q.activeVersionId?.sellingPriceTotal || 0).toLocaleString('en-IN')} ({q.activeVersionId?.status})
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/tour/itineraries/${q._id}`)}
+                        className="text-left hover:underline"
+                      >
+                        <span className="font-semibold text-ink">
+                          {q.code} · {q.title}
+                        </span>
+                        <span className="ml-2 font-bold text-navy">
+                          V{q.activeVersionId?.versionNumber || 1} · ₹{(q.activeVersionId?.sellingPriceTotal || 0).toLocaleString('en-IN')} ({q.activeVersionId?.status})
+                        </span>
+                      </button>
+                      {q.activeVersionId && (
+                        <button
+                          type="button"
+                          onClick={() => void handleSendLeadOnWhatsApp(selectedLead, q)}
+                          className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <MessageCircle className="h-3 w-3" />
+                          Send on WhatsApp
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}

@@ -225,6 +225,7 @@ export interface TourLead {
   lostReason?: string;
   notes?: Array<{ _id: string; text: string; addedBy?: { name: string }; addedAt: string }>;
   activities?: Array<{ _id: string; type: string; summary: string; createdAt: string }>;
+  latestItinerary?: TourItinerary | null;
   createdAt: string;
 }
 

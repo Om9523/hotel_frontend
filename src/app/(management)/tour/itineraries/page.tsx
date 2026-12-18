@@ -9,7 +9,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, TableSkeleton } from '@/components/ui/Feedback';
-import { Plus, FileText, Search } from 'lucide-react';
+import { Plus, FileText, Search, MessageCircle } from 'lucide-react';
+import { buildItineraryWhatsAppUrl } from '@/lib/whatsappShare';
 
 export default function TourItinerariesPage() {
   const { user } = useAuth();
@@ -84,6 +85,26 @@ export default function TourItinerariesPage() {
         description: err instanceof ApiClientError ? err.message : undefined,
       });
     }
+  };
+
+  const handleSendWhatsAppQuote = async (item: TourItinerary) => {
+    const leadObj = typeof item.leadId === 'object' ? item.leadId : null;
+    if (!item.activeVersionId) return;
+    if (item.activeVersionId.status === 'draft') {
+      await apiFetch(`/tour/itineraries/versions/${item.activeVersionId._id}/send`, {
+        method: 'POST',
+        body: JSON.stringify({ sendWhatsApp: false }),
+      }).catch(() => {});
+    }
+    const url = buildItineraryWhatsAppUrl({
+      phone: leadObj?.phone,
+      clientName: leadObj?.name,
+      itinerary: item,
+      version: item.activeVersionId,
+    });
+    window.open(url, '_blank', 'noopener,noreferrer');
+    showToast({ type: 'success', title: 'Opening itinerary in WhatsApp' });
+    loadData();
   };
 
   return (
@@ -174,7 +195,22 @@ export default function TourItinerariesPage() {
                   <td className="px-4 py-3 font-bold tabular-nums">
                     ₹{(item.activeVersionId?.sellingPriceTotal || 0).toLocaleString('en-IN')}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                    {!item.isTemplate && item.activeVersionId && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSendWhatsAppQuote(item)}
+                        title={
+                          typeof item.leadId === 'object' && item.leadId?.phone
+                            ? `Send on WhatsApp (${item.leadId.phone})`
+                            : 'Send on WhatsApp'
+                        }
+                        className="inline-flex h-8 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        WhatsApp
+                      </button>
+                    )}
                     <Link
                       href={`/tour/itineraries/${item._id}`}
                       className="inline-flex h-8 items-center gap-1 rounded-md bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover"

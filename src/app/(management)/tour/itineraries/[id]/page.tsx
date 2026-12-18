@@ -19,12 +19,13 @@ import {
   Plus,
   Trash2,
   Save,
-  Send,
   FileDown,
   Copy,
   CheckCircle2,
   ExternalLink,
+  MessageCircle,
 } from 'lucide-react';
+import { buildItineraryWhatsAppUrl } from '@/lib/whatsappShare';
 
 export default function ItineraryBuilderPage() {
   const { id } = useParams<{ id: string }>();
@@ -158,17 +159,33 @@ export default function ItineraryBuilderPage() {
     }
   };
 
-  const handleSendQuote = async (sendWhatsApp = false) => {
-    if (!activeVersion) return;
+  const handleSendQuote = async () => {
+    if (!activeVersion || !itinerary) return;
     try {
       await apiFetch(`/tour/itineraries/versions/${activeVersion._id}/send`, {
         method: 'POST',
-        body: JSON.stringify({ sendWhatsApp }),
+        body: JSON.stringify({ sendWhatsApp: false }),
       });
+      const leadObj = typeof itinerary.leadId === 'object' ? itinerary.leadId : null;
+      const url = buildItineraryWhatsAppUrl({
+        phone: leadObj?.phone,
+        clientName: leadObj?.name,
+        itinerary,
+        version: {
+          ...activeVersion,
+          days,
+          paxAdults,
+          paxChildren,
+          pricingMode,
+          sellingPriceTotal: sellingTotal,
+          sellingPricePerPerson: perPerson,
+        },
+      });
+      window.open(url, '_blank', 'noopener,noreferrer');
       showToast({
         type: 'success',
-        title: `Quote V${activeVersion.versionNumber} marked Sent`,
-        description: sendWhatsApp ? 'Sent to WhatsApp conversation (if 24h open).' : undefined,
+        title: `Quote V${activeVersion.versionNumber} ready in WhatsApp`,
+        description: leadObj?.phone ? `Client: ${leadObj.phone}` : 'Pick contact in WhatsApp',
       });
       loadBuilder();
     } catch (err) {
@@ -293,10 +310,10 @@ export default function ItineraryBuilderPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handleSendQuote(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800"
+                onClick={() => void handleSendQuote()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
               >
-                <Send className="h-3.5 w-3.5" /> Send Quote
+                <MessageCircle className="h-3.5 w-3.5" /> Send on WhatsApp
               </button>
               {!itinerary.isTemplate && (
                 <button
