@@ -107,3 +107,18 @@ export async function apiFetch<T = unknown>(
 
   return (json.data !== undefined ? json.data : json) as T;
 }
+
+/**
+ * Fetches a protected PDF endpoint using Bearer auth + cookies and triggers a browser download.
+ */
+export async function downloadAuthenticatedPdf(path: string, filename: string): Promise<void> {
+  const blob = await apiFetch<Blob>(path);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}

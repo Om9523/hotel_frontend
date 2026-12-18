@@ -9,7 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, TableSkeleton } from '@/components/ui/Feedback';
-import { Plus, Search, MessageSquare, FileText, Phone, MessageCircle } from 'lucide-react';
+import { Plus, Search, FileText, Phone, MessageCircle } from 'lucide-react';
 import { buildItineraryWhatsAppUrl, buildLeadGreetingWhatsAppUrl } from '@/lib/whatsappShare';
 
 const STAGES: Array<{ value: TourLeadStage; label: string; color: string }> = [
@@ -505,13 +505,6 @@ export default function TourLeadsPage() {
               </div>
               {canWrite && (
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => router.push('/tour/inbox')}
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-borderWarm bg-surface px-2.5 font-semibold text-ink"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" /> Inbox
-                  </button>
                   <button
                     type="button"
                     onClick={() => handleQuickCreateQuote(selectedLead)}

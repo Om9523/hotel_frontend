@@ -24,7 +24,6 @@ import {
   MapPin,
   Lock,
   Compass,
-  MessageSquare,
   Map as MapIcon,
   Briefcase,
   Star,
@@ -141,12 +140,6 @@ const TOUR_NAV_ITEMS: NavItem[] = [
     label: 'Tour Dashboard',
     icon: Compass,
     roles: ['super_admin', 'manager', 'sales_agent', 'operations', 'accounts'],
-  },
-  {
-    href: '/tour/inbox',
-    label: 'WhatsApp Inbox',
-    icon: MessageSquare,
-    roles: ['super_admin', 'manager', 'sales_agent'],
   },
   {
     href: '/tour/leads',

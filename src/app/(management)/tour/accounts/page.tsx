@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiFetch, ApiClientError, API_BASE } from '@/lib/api';
+import { apiFetch, ApiClientError, downloadAuthenticatedPdf } from '@/lib/api';
 import {
   TourBooking,
   TourInvoice,
@@ -100,6 +100,14 @@ export default function TourAccountsPage() {
     }
   };
 
+  const handleDownloadInvoicePdf = async (inv: TourInvoice) => {
+    try {
+      await downloadAuthenticatedPdf(`/tour/invoices/${inv._id}/pdf`, `Invoice-${inv.invoiceNumber}.pdf`);
+    } catch (err) {
+      showToast({ type: 'error', title: 'PDF download failed', description: err instanceof ApiClientError ? err.message : undefined });
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -173,9 +181,13 @@ export default function TourAccountsPage() {
                   <td className="px-4 py-3 font-bold tabular-nums">₹{inv.totalAmount.toLocaleString('en-IN')}</td>
                   <td className="px-4 py-3 uppercase text-xs font-semibold">{inv.status}</td>
                   <td className="px-4 py-3 text-right">
-                    <a href={`${API_BASE}/tour/invoices/${inv._id}/pdf`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-borderWarm px-2.5 py-1 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadInvoicePdf(inv)}
+                      className="inline-flex items-center gap-1 rounded border border-borderWarm px-2.5 py-1 text-xs font-semibold hover:bg-mutedSurface"
+                    >
                       <FileDown className="h-3.5 w-3.5" /> PDF
-                    </a>
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -244,12 +256,38 @@ export default function TourAccountsPage() {
 
       <Modal open={payModal} onClose={() => setPayModal(false)} title="Record Customer Payment (UPI / Cash / Bank)">
         <form onSubmit={handleRecordPayment} className="space-y-3 text-xs">
-          <select required value={payForm.bookingId} onChange={(e) => setPayForm({ ...payForm, bookingId: e.target.value })} className="h-9 w-full rounded border border-borderWarm px-2 text-sm">
+          <select
+            required
+            value={payForm.bookingId}
+            onChange={(e) => {
+              const b = bookings.find((x) => x._id === e.target.value);
+              setPayForm({
+                ...payForm,
+                bookingId: e.target.value,
+                amount: b && (b.balanceDue || 0) > 0 ? b.balanceDue || 0 : payForm.amount,
+              });
+            }}
+            className="h-9 w-full rounded border border-borderWarm px-2 text-sm"
+          >
             <option value="">Select Tour Booking *</option>
-            {bookings.map((b) => <option key={b._id} value={b._id}>{b.bookingNumber} · {b.title}</option>)}
+            {bookings.map((b) => (
+              <option key={b._id} value={b._id}>
+                {b.bookingNumber} · {b.title} (Due ₹{(b.balanceDue ?? 0).toLocaleString('en-IN')})
+              </option>
+            ))}
           </select>
-          <div className="grid grid-cols-2 gap-2">
-            <input type="number" min={1} required placeholder="Amount (₹)" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
+          <div className="grid grid-cols-3 gap-2">
+            <select
+              value={payForm.milestoneLabel}
+              onChange={(e) => setPayForm({ ...payForm, milestoneLabel: e.target.value })}
+              className="h-9 rounded border border-borderWarm px-2 text-sm"
+            >
+              <option value="Advance">Advance</option>
+              <option value="Balance">Balance</option>
+              <option value="Installment">Installment</option>
+              <option value="Full Payment">Full Payment</option>
+            </select>
+            <input type="number" min={1} required placeholder="Amount (₹)" value={payForm.amount || ''} onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
             <select value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })} className="h-9 rounded border border-borderWarm px-2 text-sm">
               <option value="upi">UPI</option><option value="cash">Cash</option><option value="bank_transfer">Bank Transfer</option><option value="card">Card</option><option value="cheque">Cheque</option>
             </select>

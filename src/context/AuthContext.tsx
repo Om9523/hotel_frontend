@@ -32,7 +32,7 @@ export function getHomeRouteForRole(role: User['role'], hasPunchedInToday = true
     case 'reception':
       return '/dashboard';
     case 'sales_agent':
-      return '/tour/inbox';
+      return '/tour/leads';
     case 'operations':
       return '/tour/bookings';
     case 'accounts':

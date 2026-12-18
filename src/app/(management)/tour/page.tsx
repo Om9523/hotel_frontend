@@ -12,7 +12,6 @@ import {
   IndianRupee,
   Wallet,
   TrendingUp,
-  MessageSquare,
   FileText,
   Briefcase,
   ArrowRight,
@@ -76,15 +75,8 @@ export default function TourDashboardPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href="/tour/inbox"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
-          >
-            <MessageSquare className="h-3.5 w-3.5" />
-            WhatsApp Inbox
-          </Link>
-          <Link
             href="/tour/leads"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-borderWarm bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-mutedSurface"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
           >
             <Users className="h-3.5 w-3.5" />
             Leads CRM
