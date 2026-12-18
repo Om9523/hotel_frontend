@@ -42,6 +42,72 @@ export interface TourVendor {
   isActive: boolean;
 }
 
+export interface TourVendorAssignment {
+  voucherId: string;
+  voucherNumber: string;
+  serviceType: TourVoucher['serviceType'];
+  serviceTitle: string;
+  vendorId: string | null;
+  vendorName: string;
+  vendorCategory: string;
+  vendorStatus: TourVoucher['vendorStatus'];
+  bookingId: string;
+  bookingNumber: string;
+  bookingTitle: string;
+  bookingStatus: TourBooking['status'];
+  clientName: string;
+  clientPhone: string;
+  location: string;
+  pickupPoint: string;
+  hotelName: string;
+  driverName: string;
+  driverPhone: string;
+  vehicleNumber: string;
+  startDate: string;
+  endDate: string;
+  agreedVendorCost: number;
+}
+
+export interface TourVendorScheduleEntry {
+  vendor: TourVendor;
+  isMultiInventory?: boolean;
+  isFreeInRange: boolean;
+  overlappingCount: number;
+  overlappingAssignments: TourVendorAssignment[];
+  nextFreeDate: string;
+  upcomingAssignments: TourVendorAssignment[];
+  allAssignmentsCount: number;
+}
+
+export interface TourDriverVehicleScheduleEntry {
+  key: string;
+  driverName: string;
+  driverPhone: string;
+  vehicleNumber: string;
+  serviceType: TourVoucher['serviceType'];
+  vendorName: string;
+  isFreeInRange: boolean;
+  overlappingCount: number;
+  overlappingAssignments: TourVendorAssignment[];
+  nextFreeDate: string;
+  upcomingAssignments: TourVendorAssignment[];
+}
+
+export interface TourVendorScheduleResponse {
+  rangeStart: string;
+  rangeEnd: string;
+  summary: {
+    totalVendors: number;
+    freeCount: number;
+    bookedCount: number;
+    activeAssignmentsCount: number;
+    totalDriversTracked?: number;
+    driversBusyCount?: number;
+  };
+  vendors: TourVendorScheduleEntry[];
+  driverVehicles?: TourDriverVehicleScheduleEntry[];
+}
+
 export interface TourHotelRate {
   _id: string;
   roomCategory: string;

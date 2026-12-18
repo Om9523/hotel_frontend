@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch, ApiClientError } from '@/lib/api';
 import {
@@ -13,14 +14,15 @@ import {
   TourLead,
   TourVehicle,
   TourVendor,
+  TourVendorScheduleResponse,
 } from '@/lib/tourTypes';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/ui/Modal';
-import { Plus, MapPin, Building2, Car, Compass, Users, Briefcase, Package, MessageCircle } from 'lucide-react';
+import { Plus, MapPin, Building2, Car, Compass, Users, Briefcase, Package, MessageCircle, Pencil, CalendarClock } from 'lucide-react';
 import { buildItineraryWhatsAppUrl } from '@/lib/whatsappShare';
 
-type TabKey = 'packages' | 'destinations' | 'hotels' | 'vehicles' | 'activities' | 'vendors' | 'customers';
+type TabKey = 'packages' | 'destinations' | 'hotels' | 'vehicles' | 'activities' | 'vendors' | 'schedule' | 'customers';
 
 export default function TourMasterPage() {
   const { user } = useAuth();
@@ -36,8 +38,14 @@ export default function TourMasterPage() {
   const [vendors, setVendors] = useState<TourVendor[]>([]);
   const [customers, setCustomers] = useState<TourCustomer[]>([]);
   const [leads, setLeads] = useState<TourLead[]>([]);
+  const [scheduleData, setScheduleData] = useState<TourVendorScheduleResponse | null>(null);
+  const [scheduleFrom, setScheduleFrom] = useState(() => new Date().toISOString().slice(0, 10));
+  const [scheduleTo, setScheduleTo] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+  const [scheduleCategory, setScheduleCategory] = useState('');
+  const [scheduleStatusFilter, setScheduleStatusFilter] = useState<'all' | 'free' | 'booked'>('all');
 
   const [modalKind, setModalKind] = useState<TabKey | null>(null);
+  const [editingVendorId, setEditingVendorId] = useState<string | null>(null);
   const [rateHotel, setRateHotel] = useState<TourHotel | null>(null);
   const [sendPkg, setSendPkg] = useState<TourItinerary | null>(null);
   const [sendPkgForm, setSendPkgForm] = useState({
@@ -51,7 +59,17 @@ export default function TourMasterPage() {
   const [sendingPkg, setSendingPkg] = useState(false);
 
   const [destForm, setDestForm] = useState({ name: '', state: '', bestSeason: '', highlights: '' });
-  const [vendorForm, setVendorForm] = useState({ name: '', category: 'hotel', contactPerson: '', phone: '', city: '', gstNumber: '' });
+  const [vendorForm, setVendorForm] = useState({
+    name: '',
+    category: 'transport',
+    contactPerson: '',
+    phone: '',
+    email: '',
+    city: '',
+    gstNumber: '',
+    bankDetails: '',
+    notes: '',
+  });
   const [hotelForm, setHotelForm] = useState({ destinationId: '', vendorId: '', name: '', starRating: 3, phone: '' });
   const [rateForm, setRateForm] = useState({
     roomCategory: 'Deluxe',
@@ -94,9 +112,34 @@ export default function TourMasterPage() {
     }
   }, [showToast]);
 
+  const loadSchedule = useCallback(async () => {
+    try {
+      const params = new URLSearchParams();
+      if (scheduleFrom) params.set('from', scheduleFrom);
+      if (scheduleTo) params.set('to', scheduleTo);
+      if (scheduleCategory) params.set('category', scheduleCategory);
+      const res = await apiFetch<TourVendorScheduleResponse>(`/tour/vendors/schedule?${params.toString()}`);
+      setScheduleData(res);
+    } catch {
+      // ignore initial background failure
+    }
+  }, [scheduleFrom, scheduleTo, scheduleCategory]);
+
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    loadSchedule();
+  }, [loadSchedule]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const requestedTab = new URLSearchParams(window.location.search).get('tab') as TabKey | null;
+    if (requestedTab && ['packages', 'destinations', 'hotels', 'vehicles', 'activities', 'vendors', 'schedule', 'customers'].includes(requestedTab)) {
+      setTab(requestedTab);
+    }
+  }, []);
 
   const handleSaveMaster = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +147,15 @@ export default function TourMasterPage() {
       if (modalKind === 'destinations') {
         await apiFetch('/tour/destinations', { method: 'POST', body: JSON.stringify(destForm) });
       } else if (modalKind === 'vendors') {
-        await apiFetch('/tour/vendors', { method: 'POST', body: JSON.stringify(vendorForm) });
+        if (editingVendorId) {
+          await apiFetch(`/tour/vendors/${editingVendorId}`, {
+            method: 'PATCH',
+            body: JSON.stringify(vendorForm),
+          });
+        } else {
+          await apiFetch('/tour/vendors', { method: 'POST', body: JSON.stringify(vendorForm) });
+        }
+        setEditingVendorId(null);
       } else if (modalKind === 'hotels') {
         await apiFetch('/tour/hotels', {
           method: 'POST',
@@ -127,6 +178,7 @@ export default function TourMasterPage() {
       showToast({ type: 'success', title: 'Saved successfully' });
       setModalKind(null);
       loadAll();
+      loadSchedule();
     } catch (err) {
       showToast({
         type: 'error',
@@ -234,8 +286,21 @@ export default function TourMasterPage() {
     { key: 'vehicles', label: `Vehicles (${vehicles.length})`, icon: Car },
     { key: 'activities', label: `Activities (${activities.length})`, icon: Compass },
     { key: 'vendors', label: `Suppliers (${vendors.length})`, icon: Briefcase },
+    { key: 'schedule', label: 'Cab & Driver Schedule', icon: CalendarClock },
     { key: 'customers', label: `Customers (${customers.length})`, icon: Users },
   ];
+
+  const filteredScheduleVendors = (scheduleData?.vendors || []).filter((entry) => {
+    if (scheduleStatusFilter === 'free') return entry.isFreeInRange;
+    if (scheduleStatusFilter === 'booked') return !entry.isFreeInRange;
+    return true;
+  });
+
+  const filteredDriverVehicles = (scheduleData?.driverVehicles || []).filter((drv) => {
+    if (scheduleStatusFilter === 'free') return drv.isFreeInRange;
+    if (scheduleStatusFilter === 'booked') return !drv.isFreeInRange;
+    return true;
+  });
 
   return (
     <div className="space-y-4">
@@ -260,14 +325,30 @@ export default function TourMasterPage() {
             );
           })}
         </div>
-        {canWrite && tab !== 'customers' && (
+        {canWrite && tab !== 'customers' && tab !== 'schedule' && (
           <button
             type="button"
-            onClick={() => setModalKind(tab)}
+            onClick={() => {
+              if (tab === 'vendors') {
+                setEditingVendorId(null);
+                setVendorForm({
+                  name: '',
+                  category: 'transport',
+                  contactPerson: '',
+                  phone: '',
+                  email: '',
+                  city: '',
+                  gstNumber: '',
+                  bankDetails: '',
+                  notes: '',
+                });
+              }
+              setModalKind(tab);
+            }}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
           >
             <Plus className="h-4 w-4" />
-            Add {tab.slice(0, -1)}
+            Add {tab === 'vendors' ? 'Supplier' : tab.slice(0, -1)}
           </button>
         )}
       </div>
@@ -404,17 +485,357 @@ export default function TourMasterPage() {
       )}
 
       {tab === 'vendors' && (
-        <div className="overflow-x-auto rounded-xl border border-borderWarm bg-surface">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="border-b border-borderWarm bg-canvas text-[11px] font-semibold uppercase text-inkMuted">
-              <tr><th className="px-4 py-3">Code</th><th className="px-4 py-3">Supplier Name</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Contact</th><th className="px-4 py-3">City</th></tr>
-            </thead>
-            <tbody className="divide-y divide-borderWarm">
-              {vendors.map((v) => (
-                <tr key={v._id}><td className="px-4 py-3 font-mono font-bold text-navy">{v.code}</td><td className="px-4 py-3 font-semibold">{v.name}</td><td className="px-4 py-3 uppercase">{v.category}</td><td className="px-4 py-3">{v.contactPerson} · {v.phone}</td><td className="px-4 py-3">{v.city || '—'}</td></tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderWarm bg-canvas px-4 py-2.5 text-xs">
+            <span className="text-inkMuted">
+              Check which suppliers are currently assigned, where they are booked, and when they are next free.
+            </span>
+            <button
+              type="button"
+              onClick={() => setTab('schedule')}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 font-semibold text-white hover:bg-navy-hover"
+            >
+              <CalendarClock className="h-3.5 w-3.5" /> View Vendor Schedule &amp; Free Dates
+            </button>
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-borderWarm bg-surface">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="border-b border-borderWarm bg-canvas text-[11px] font-semibold uppercase text-inkMuted">
+                <tr>
+                  <th className="px-4 py-3">Code</th>
+                  <th className="px-4 py-3">Supplier Name</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Contact</th>
+                  <th className="px-4 py-3">City / GSTIN</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-borderWarm">
+                {vendors.map((v) => (
+                  <tr key={v._id}>
+                    <td className="px-4 py-3 font-mono font-bold text-navy">{v.code}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold">{v.name}</div>
+                      {v.bankDetails && (
+                        <div className="text-[11px] text-inkMuted">Bank/UPI: {v.bankDetails}</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 uppercase text-xs font-semibold">{v.category.replace('_', ' ')}</td>
+                    <td className="px-4 py-3">
+                      <div>{v.contactPerson || '—'} · {v.phone || '—'}</div>
+                      {v.email && <div className="text-[11px] text-inkMuted">{v.email}</div>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div>{v.city || '—'}</div>
+                      {v.gstNumber && <div className="font-mono text-[11px] text-inkMuted">{v.gstNumber}</div>}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {canWrite && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingVendorId(v._id);
+                            setVendorForm({
+                              name: v.name || '',
+                              category: v.category || 'transport',
+                              contactPerson: v.contactPerson || '',
+                              phone: v.phone || '',
+                              email: v.email || '',
+                              city: v.city || '',
+                              gstNumber: v.gstNumber || '',
+                              bankDetails: v.bankDetails || '',
+                              notes: v.notes || '',
+                            });
+                            setModalKind('vendors');
+                          }}
+                          className="inline-flex h-7 items-center gap-1 rounded border border-borderWarm px-2 text-xs font-semibold hover:bg-mutedSurface"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'schedule' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-borderWarm bg-surface p-4 shadow-card text-xs">
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label className="block font-semibold uppercase text-inkMuted">Check Dates From</label>
+                <input
+                  type="date"
+                  value={scheduleFrom}
+                  onChange={(e) => setScheduleFrom(e.target.value)}
+                  className="mt-1 h-9 rounded border border-borderWarm px-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-inkMuted">To</label>
+                <input
+                  type="date"
+                  value={scheduleTo}
+                  onChange={(e) => setScheduleTo(e.target.value)}
+                  className="mt-1 h-9 rounded border border-borderWarm px-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-inkMuted">Category</label>
+                <select
+                  value={scheduleCategory}
+                  onChange={(e) => setScheduleCategory(e.target.value)}
+                  className="mt-1 h-9 rounded border border-borderWarm px-2.5 text-sm"
+                >
+                  <option value="">All Cab, Driver &amp; Guide Vendors</option>
+                  <option value="transport">Transport / Cab / Bus</option>
+                  <option value="guide">Tour Guide</option>
+                  <option value="activity_operator">Activity Operator</option>
+                  <option value="hotel">Partner Hotels (Multi-room)</option>
+                  <option value="dmc">DMC</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-inkMuted">Availability</label>
+                <select
+                  value={scheduleStatusFilter}
+                  onChange={(e) => setScheduleStatusFilter(e.target.value as 'all' | 'free' | 'booked')}
+                  className="mt-1 h-9 rounded border border-borderWarm px-2.5 text-sm"
+                >
+                  <option value="all">All</option>
+                  <option value="free">Free Only</option>
+                  <option value="booked">Booked Only</option>
+                </select>
+              </div>
+            </div>
+            {scheduleData && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-lg border border-borderWarm bg-canvas px-3 py-1.5 font-semibold">
+                  Drivers/Cabs Tracked: {scheduleData.summary.totalDriversTracked ?? 0}
+                </span>
+                <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800">
+                  Free Operators: {scheduleData.summary.freeCount}
+                </span>
+                <span className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-800">
+                  Booked Operators: {scheduleData.summary.bookedCount}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* 1. Individual Drivers & Vehicles Roster */}
+          <div className="rounded-xl border border-borderWarm bg-surface p-4 shadow-card space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-heading text-sm font-bold text-ink flex items-center gap-1.5">
+                  <Car className="h-4 w-4 text-navy" />
+                  Drivers &amp; Vehicles Schedule ({filteredDriverVehicles.length})
+                </h3>
+                <p className="text-[11px] text-inkMuted">
+                  Tracks each individual cab, bus, and driver — where assigned, for which client, booked dates, and next free date.
+                </p>
+              </div>
+            </div>
+            {filteredDriverVehicles.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-borderWarm bg-canvas px-3 py-4 text-center text-inkMuted">
+                No driver or vehicle assignments found for this filter yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {filteredDriverVehicles.map((drv) => (
+                  <div key={drv.key} className="rounded-xl border border-borderWarm bg-canvas p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-bold text-navy">
+                            {drv.vehicleNumber || 'NO VEHICLE #'}
+                          </span>
+                          <span className="rounded bg-surface px-1.5 py-0.5 border border-borderWarm uppercase text-[10px] font-semibold">
+                            {drv.serviceType}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 font-heading text-sm font-bold text-ink">
+                          {drv.driverName} {drv.driverPhone ? `· ${drv.driverPhone}` : ''}
+                        </p>
+                        <p className="text-[11px] text-inkMuted">Supplier: {drv.vendorName}</p>
+                      </div>
+                      <div className="text-right space-y-1">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                            drv.isFreeInRange
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                          }`}
+                        >
+                          {drv.isFreeInRange ? 'Free in Selected Dates' : `Booked (${drv.overlappingCount})`}
+                        </span>
+                        <p className="text-[11px] text-inkMuted">
+                          {drv.isFreeInRange ? 'Available now' : 'Next Free'}:{' '}
+                          <b className="text-ink">
+                            {new Date(`${drv.nextFreeDate}T00:00:00`).toLocaleDateString('en-IN')}
+                          </b>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="divide-y divide-borderWarm rounded-lg border border-borderWarm bg-surface">
+                      {drv.upcomingAssignments.map((a) => {
+                        const isOverlapping = drv.overlappingAssignments.some(
+                          (o) => o.voucherId === a.voucherId
+                        );
+                        return (
+                          <div
+                            key={a.voucherId}
+                            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 ${
+                              isOverlapping ? 'bg-rose-50/70' : ''
+                            }`}
+                          >
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Link
+                                  href={`/tour/bookings/${a.bookingId}`}
+                                  className="font-mono font-bold text-navy underline"
+                                >
+                                  {a.bookingNumber}
+                                </Link>
+                                <span className="font-semibold text-ink">{a.clientName}</span>
+                                {a.clientPhone && <span className="text-inkMuted">({a.clientPhone})</span>}
+                              </div>
+                              <div className="text-[11px] text-inkMuted">
+                                <b>Where:</b> {a.location}
+                              </div>
+                            </div>
+                            <div className="text-right tabular-nums">
+                              <div className={`font-semibold ${isOverlapping ? 'text-rose-700' : 'text-ink'}`}>
+                                {new Date(`${a.startDate}T00:00:00`).toLocaleDateString('en-IN')} →{' '}
+                                {new Date(`${a.endDate}T00:00:00`).toLocaleDateString('en-IN')}
+                              </div>
+                              <div className="text-[10px] uppercase text-inkMuted">
+                                {a.voucherNumber} · {a.vendorStatus}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 2. Transport Operators, Guides & Activity Vendors */}
+          <div className="space-y-2">
+            <h3 className="font-heading text-sm font-bold text-ink">
+              Transport Operators, Guides &amp; Vendors ({filteredScheduleVendors.length})
+            </h3>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filteredScheduleVendors.map((entry) => (
+                <div key={entry.vendor._id} className="rounded-xl border border-borderWarm bg-surface p-4 shadow-card space-y-3 text-xs">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold text-navy">{entry.vendor.code}</span>
+                        <span className="rounded bg-canvas px-1.5 py-0.5 border border-borderWarm uppercase text-[10px] font-semibold">
+                          {entry.vendor.category.replace('_', ' ')}
+                        </span>
+                        {entry.vendor.city && (
+                          <span className="text-[11px] text-inkMuted">· {entry.vendor.city}</span>
+                        )}
+                      </div>
+                      <h4 className="mt-0.5 font-heading text-sm font-bold text-ink">{entry.vendor.name}</h4>
+                      <p className="text-[11px] text-inkMuted">
+                        {entry.vendor.contactPerson || 'Contact'} · {entry.vendor.phone || 'No phone'}
+                      </p>
+                    </div>
+                    <div className="text-right space-y-1">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                          entry.isMultiInventory
+                            ? 'bg-sky-50 text-sky-800 border border-sky-200'
+                            : entry.isFreeInRange
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                        }`}
+                      >
+                        {entry.isMultiInventory
+                          ? `Multi-room (${entry.overlappingCount} in range)`
+                          : entry.isFreeInRange
+                            ? 'Free in Selected Dates'
+                            : `Booked (${entry.overlappingCount})`}
+                      </span>
+                      {!entry.isMultiInventory && (
+                        <p className="text-[11px] text-inkMuted">
+                          {entry.isFreeInRange ? 'Available from' : 'Next Free'}:{' '}
+                          <b className="text-ink">
+                            {new Date(`${entry.nextFreeDate}T00:00:00`).toLocaleDateString('en-IN')}
+                          </b>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                {entry.upcomingAssignments.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-borderWarm bg-canvas px-3 py-2.5 text-center text-inkMuted">
+                    No active or upcoming bookings — completely available.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="font-semibold uppercase text-[10px] text-inkMuted">
+                      Active &amp; Upcoming Assignments ({entry.upcomingAssignments.length})
+                    </p>
+                    <div className="divide-y divide-borderWarm rounded-lg border border-borderWarm bg-canvas">
+                      {entry.upcomingAssignments.map((a) => {
+                        const isOverlapping = entry.overlappingAssignments.some(
+                          (o) => o.voucherId === a.voucherId
+                        );
+                        return (
+                          <div
+                            key={a.voucherId}
+                            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 ${
+                              isOverlapping ? 'bg-rose-50/70' : ''
+                            }`}
+                          >
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Link
+                                  href={`/tour/bookings/${a.bookingId}`}
+                                  className="font-mono font-bold text-navy underline"
+                                >
+                                  {a.bookingNumber}
+                                </Link>
+                                <span className="font-semibold text-ink">{a.clientName}</span>
+                                {a.clientPhone && <span className="text-inkMuted">({a.clientPhone})</span>}
+                              </div>
+                              <div className="text-[11px] text-inkMuted">
+                                <b>Where:</b> {a.location}
+                                {a.vehicleNumber ? ` · Vehicle: ${a.vehicleNumber}` : ''}
+                                {a.driverName ? ` · Driver: ${a.driverName}` : ''}
+                              </div>
+                            </div>
+                            <div className="text-right tabular-nums">
+                              <div className={`font-semibold ${isOverlapping ? 'text-rose-700' : 'text-ink'}`}>
+                                {new Date(`${a.startDate}T00:00:00`).toLocaleDateString('en-IN')} →{' '}
+                                {new Date(`${a.endDate}T00:00:00`).toLocaleDateString('en-IN')}
+                              </div>
+                              <div className="text-[10px] uppercase text-inkMuted">
+                                {a.voucherNumber} · {a.vendorStatus}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+            </div>
+          </div>
         </div>
       )}
 
@@ -434,7 +855,20 @@ export default function TourMasterPage() {
       )}
 
       {/* Generic Create Master Modal */}
-      <Modal open={Boolean(modalKind)} onClose={() => setModalKind(null)} title={`Add ${modalKind || ''}`}>
+      <Modal
+        open={Boolean(modalKind)}
+        onClose={() => {
+          setModalKind(null);
+          setEditingVendorId(null);
+        }}
+        title={
+          modalKind === 'vendors'
+            ? editingVendorId
+              ? 'Edit Supplier (Vendor)'
+              : 'Add Supplier (Hotel / Transport / Guide / DMC)'
+            : `Add ${modalKind || ''}`
+        }
+      >
         <form onSubmit={handleSaveMaster} className="space-y-3">
           {modalKind === 'packages' && (
             <>
@@ -456,14 +890,28 @@ export default function TourMasterPage() {
           )}
           {modalKind === 'vendors' && (
             <>
-              <input required placeholder="Supplier Name" value={vendorForm.name} onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })} className="h-9 w-full rounded border border-borderWarm px-3 text-sm" />
+              <input required placeholder="Supplier Name (e.g. Himalayan Cabs / Hotel Snow Crest)" value={vendorForm.name} onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })} className="h-9 w-full rounded border border-borderWarm px-3 text-sm" />
               <select value={vendorForm.category} onChange={(e) => setVendorForm({ ...vendorForm, category: e.target.value })} className="h-9 w-full rounded border border-borderWarm px-2 text-sm">
-                <option value="hotel">Hotel</option><option value="transport">Transport</option><option value="guide">Guide</option><option value="dmc">DMC</option>
+                <option value="transport">Transport / Cab / Bus Operator</option>
+                <option value="hotel">Partner Hotel</option>
+                <option value="guide">Tour Guide</option>
+                <option value="dmc">DMC</option>
+                <option value="activity_operator">Activity Operator</option>
+                <option value="other">Other</option>
               </select>
               <div className="grid grid-cols-2 gap-2">
                 <input placeholder="Contact Person" value={vendorForm.contactPerson} onChange={(e) => setVendorForm({ ...vendorForm, contactPerson: e.target.value })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
-                <input placeholder="Phone" value={vendorForm.phone} onChange={(e) => setVendorForm({ ...vendorForm, phone: e.target.value })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
+                <input placeholder="Phone / WhatsApp" value={vendorForm.phone} onChange={(e) => setVendorForm({ ...vendorForm, phone: e.target.value })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input placeholder="Email" value={vendorForm.email} onChange={(e) => setVendorForm({ ...vendorForm, email: e.target.value })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
+                <input placeholder="City (e.g. Dehradun)" value={vendorForm.city} onChange={(e) => setVendorForm({ ...vendorForm, city: e.target.value })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input placeholder="GSTIN (optional)" value={vendorForm.gstNumber} onChange={(e) => setVendorForm({ ...vendorForm, gstNumber: e.target.value })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
+                <input placeholder="Bank / UPI Details (for payout)" value={vendorForm.bankDetails} onChange={(e) => setVendorForm({ ...vendorForm, bankDetails: e.target.value })} className="h-9 rounded border border-borderWarm px-3 text-sm" />
+              </div>
+              <input placeholder="Notes (routes, vehicle types, terms)" value={vendorForm.notes} onChange={(e) => setVendorForm({ ...vendorForm, notes: e.target.value })} className="h-9 w-full rounded border border-borderWarm px-3 text-sm" />
             </>
           )}
           {modalKind === 'hotels' && (
